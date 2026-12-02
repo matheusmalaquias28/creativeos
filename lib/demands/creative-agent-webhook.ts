@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
+import { appBaseUrl } from "@/lib/app-base-url";
 
 export type DemandSnapshot = {
   id: string;
@@ -60,7 +61,7 @@ export function verifyCreativeAgentAckToken(
 
 /** URL de uma rota do agente já com demandId/deliveryId/token (ou null sem config). */
 export function agentEndpointUrl(path: string, demandId: string, deliveryId: string): string | null {
-  const baseUrl = process.env.CREATIVEOS_APP_URL?.trim();
+  const baseUrl = appBaseUrl();
   const token = creativeAgentAckToken(demandId, deliveryId);
   if (!baseUrl || !token) return null;
   try {
@@ -75,7 +76,7 @@ export function agentEndpointUrl(path: string, demandId: string, deliveryId: str
 }
 
 function appUrl(path: string): string | null {
-  const baseUrl = process.env.CREATIVEOS_APP_URL?.trim();
+  const baseUrl = appBaseUrl();
   if (!baseUrl) return null;
   try {
     return new URL(path, baseUrl).toString();
@@ -91,6 +92,12 @@ async function sendAgentEvent(type: string, data: Record<string, unknown>, deliv
   const secret = agentSecret();
   if (!url || !secret) {
     console.warn("[creative-agent-webhook] OpenBot webhook não configurado");
+    return false;
+  }
+  // Sem ackUrl o agente não tem como confirmar nem agir: não adianta mandar.
+  // false = a demanda volta para a fila e sai de novo quando a URL existir.
+  if (!data.ackUrl) {
+    console.error("[creative-agent-webhook] sem URL do app (CREATIVEOS_APP_URL) — evento não enviado");
     return false;
   }
 

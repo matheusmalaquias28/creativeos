@@ -1,4 +1,5 @@
 import { createHmac } from "crypto";
+import { appBaseUrl } from "@/lib/app-base-url";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { listAccounts, type InstagramCredentials } from "@/lib/instagram/account";
 import type { Json } from "@/types/database";
@@ -124,7 +125,7 @@ export function publicRun(run: AgentRun, appUrl?: string | null) {
 }
 
 export function appUrl(): string | null {
-  return process.env.CREATIVEOS_APP_URL?.trim() || null;
+  return appBaseUrl();
 }
 
 /**

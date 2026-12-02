@@ -97,7 +97,7 @@ Acesse [http://localhost:3000](http://localhost:3000).
 
 A rotina do Supabase chama o endpoint do CreativeOS a cada cinco minutos. O endpoint espera dez minutos sem alterações, agenda no máximo cinco demandas ativas por dia útil e usa o horário de São Paulo. Pedidos depois das 16h passam para o próximo dia útil. Ajustes com prazo também contam no limite.
 
-Clientes em onboarding passam primeiro por uma checagem do Drive Materiais pelo agente. Sem logo, a demanda fica como Falta material do cliente e sem prazo. Com logo, o material precisa estar cadastrado no cliente do Storm; só então o cron define a data.
+Clientes em onboarding ficam parados, sem prazo, até a logo ser cadastrada no CreativeOS. Com a logo cadastrada, o cron define a data e segue o fluxo normal — o agente não confere mais o Drive (migração 20261202210000_onboarding_logo_releases_flow.sql).
 
 As migrações 20261115100000_automatic_creative_demand_due_dates.sql, 20261115110000_creative_demand_agent_queue.sql, 20261115120000_rearm_creative_agent_after_materials.sql e 20261115130000_onboarding_drive_material_triage.sql aplicam a regra e a fila no banco CreativeOS. O cron usa os segredos creative_demand_due_url e creative_demand_due_secret do Vault.
 
@@ -111,7 +111,7 @@ Com `CREATIVE_AUTO_GENERATION=true`, o código gera e o agente só revisa:
 4. O agente confirma na `ackUrl`, olha cada `imageUrl` e, para refazer uma arte, faz POST na `redoUrl` com `{ "artIndex": N, "adjustment": "..." }`. O ajuste vira a linha `Ajuste da revisão: ...` no prompt do node (visível no Space) e a resposta traz a nova imagem — ou 202, e o status sai em `artStatusUrl&artIndex=N`. No máximo 2 refações por arte (409 `redo_limit`).
 5. No fim, POST na `completeUrl` com `{ "summary": "...", "needsAttention": false }` → a demanda fica aguardando aprovação humana, com o resumo na página. `needsAttention: true` deixa o resumo como alerta.
 
-Stories, exportação ao Drive e publicação continuam esperando aprovação expressa do usuário. O status operacional da demanda (WAR) não muda durante a revisão. Sem `CREATIVE_AUTO_GENERATION`, vale o fluxo antigo: o agente recebe `creative_demand_ready` (action `scheduled`) e gera ele mesmo. Clientes em onboarding seguem recebendo `action: check_materials`. A revisão automática pelo Claude dentro do worker fica desligada (só com `ART_REVIEW_ENABLED=1`). Migração: 20261202180000_creative_agent_review_flow.sql.
+Stories, exportação ao Drive e publicação continuam esperando aprovação expressa do usuário. O status operacional da demanda (WAR) não muda durante a revisão. Sem `CREATIVE_AUTO_GENERATION`, vale o fluxo antigo: o agente recebe `creative_demand_ready` (action `scheduled`) e gera ele mesmo. A revisão automática pelo Claude dentro do worker fica desligada (só com `ART_REVIEW_ENABLED=1`). Migração: 20261202180000_creative_agent_review_flow.sql.
 
 Na Vercel do projeto CreativeOS, configure OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL, OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET e CREATIVEOS_APP_URL. O segredo precisa ser o mesmo que está em Routines settings; ele não deve ser colocado no repositório ou no chat. O endpoint não retira tarefas da fila enquanto URL e segredo não estiverem configurados.
 
