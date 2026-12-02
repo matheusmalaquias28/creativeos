@@ -146,6 +146,40 @@ export async function deleteDemandReferenceAction(
   return {};
 }
 
+/**
+ * O operador apagou no Space o node de uma referência da demanda: remove a
+ * referência de verdade. Sem isso, o sync (syncDemandReferencesIntoGraph)
+ * recriava o node, a conexão e a linha `@(...)` no servidor na hora de gerar —
+ * a arte saía com uma referência que não estava mais no canvas.
+ */
+export async function removeDemandReferencesFromSpaceAction(
+  referenceIds: string[]
+): Promise<{ error?: string }> {
+  const ids = [...new Set(referenceIds.filter(Boolean))];
+  if (ids.length === 0) return {};
+  const supabase = await createClient();
+
+  const { data: refs, error: readError } = await supabase
+    .from("demand_reference_image")
+    .select("id, demand_id, storage_path, library_image_id")
+    .in("id", ids);
+  if (readError) return { error: readError.message };
+  if (!refs?.length) return {};
+
+  // Imagem do acervo pertence ao acervo — só a ligação com a demanda sai.
+  const paths = refs.filter((r) => !r.library_image_id && r.storage_path).map((r) => r.storage_path);
+  if (paths.length > 0) await supabase.storage.from("demand-references").remove(paths);
+
+  const { error } = await supabase
+    .from("demand_reference_image")
+    .delete()
+    .in("id", refs.map((r) => r.id));
+  if (error) return { error: error.message };
+
+  for (const demandId of new Set(refs.map((r) => r.demand_id))) revalidatePath(`/demands/${demandId}`);
+  return {};
+}
+
 // ---------------------------------------------------------------------------
 // Acervo → arte
 // ---------------------------------------------------------------------------

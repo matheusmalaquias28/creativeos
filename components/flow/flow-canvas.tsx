@@ -40,6 +40,8 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { toast } from "sonner";
+import { removeDemandReferencesFromSpaceAction } from "@/actions/demand-references";
+import { demandReferenceIdFromNodeId } from "@/lib/flow/sync-demand-references";
 import { createClient } from "@/lib/supabase/client";
 import { ClienteLogoNode } from "@/components/flow/nodes/cliente-logo-node";
 import { ClienteReferenciasNode } from "@/components/flow/nodes/cliente-referencias-node";
@@ -288,15 +290,30 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
   }, [save]);
 
   // Wrapped change handlers that trigger auto-save on user actions
+  // Node de referência da página da demanda apagado no canvas = referência
+  // removida de verdade (senão o sync a recria escondida na hora de gerar).
+  const forgetDemandReferences = useCallback((nodeIds: string[]) => {
+    const refIds = nodeIds.map(demandReferenceIdFromNodeId).filter((id): id is string => Boolean(id));
+    if (refIds.length === 0) return;
+    void removeDemandReferencesFromSpaceAction(refIds).then((res) => {
+      if (res.error) {
+        toast.error("Não foi possível remover a referência da demanda", {
+          description: `${res.error} — ela pode voltar na próxima geração.`,
+        });
+      }
+    });
+  }, []);
+
   const handleNodesChange = useCallback(
     (changes: NodeChange[]) => {
       onNodesChange(changes);
+      forgetDemandReferences(changes.flatMap((c) => (c.type === "remove" ? [c.id] : [])));
       const isUserChange = changes.some(
         (c) => c.type !== "select" && c.type !== "dimensions"
       );
       if (isUserChange) scheduleAutoSave();
     },
-    [onNodesChange, scheduleAutoSave]
+    [onNodesChange, scheduleAutoSave, forgetDemandReferences]
   );
 
   // ─── Listas: itens gerados materializados por origem ─────────────────────
@@ -900,6 +917,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
   }
 
   function deleteNode(nodeId: string) {
+    forgetDemandReferences([nodeId]);
     purgeListItems(getEdges().filter((e) => e.source === nodeId));
     setNodes((ns) => ns.filter((n) => n.id !== nodeId));
     setEdges((es) => es.filter((e) => e.source !== nodeId && e.target !== nodeId));

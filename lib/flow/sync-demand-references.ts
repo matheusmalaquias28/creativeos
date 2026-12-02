@@ -38,7 +38,12 @@ function connectedRefLabels(graph: FlowGraph, arteNodeId: string): Set<string> {
   return labels;
 }
 
-const DBREF_PREFIX = "referenciaImagem-dbref-";
+export const DBREF_PREFIX = "referenciaImagem-dbref-";
+
+/** id da linha de `demand_reference_image` de um node materializado pelo sync (ou null). */
+export function demandReferenceIdFromNodeId(nodeId: string): string | null {
+  return nodeId.startsWith(DBREF_PREFIX) ? nodeId.slice(DBREF_PREFIX.length) || null : null;
+}
 
 /**
  * Stories é só reenquadramento das artes feed: referência da demanda nunca

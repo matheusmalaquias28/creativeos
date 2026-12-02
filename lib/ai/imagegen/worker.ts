@@ -57,7 +57,10 @@ import { CATEGORY_META, isReferenceCategory } from "@/lib/image-library/categori
 const MAX_CONCURRENCY = Number(process.env.IMAGE_MAX_CONCURRENCY ?? "5");
 const JOB_TIMEOUT_MS = Number(process.env.IMAGE_JOB_TIMEOUT_MS ?? String(4 * 60 * 1000)); // 4min
 /** Revisão automática com visão. Desligue com ART_REVIEW_ENABLED=0. */
-const REVIEW_ENABLED = process.env.ART_REVIEW_ENABLED !== "0";
+// Revisão automática pelo Claude: desligada por padrão (a API ficou sem
+// créditos e a revisão das artes agora é do agente OpenBot). Só liga com
+// ART_REVIEW_ENABLED=1.
+const REVIEW_ENABLED = process.env.ART_REVIEW_ENABLED === "1";
 /** Gerações por job, contando a primeira (1 = sem nova tentativa). */
 const MAX_ATTEMPTS = Math.max(1, Number(process.env.ART_REVIEW_MAX_ATTEMPTS ?? "2"));
 
@@ -361,8 +364,12 @@ async function runJob(
     .eq("job_id", job.id)
     .order("position", { ascending: true });
 
-  const directedRefs = (directedRefRows ?? []) as DirectedRefRow[];
-  const approvedPrompt = (job.prompt_edited ?? job.prompt_draft)?.trim() || null;
+  // Space (job efêmero): só o que está no canvas vale. O job é reaproveitado a
+  // cada "Gerar" (mesmo id) — prompt/referências do pipeline de diretor que
+  // tenham ficado nessa linha nunca podem passar por cima do node.
+  const directedRefs = job.ephemeral === true ? [] : ((directedRefRows ?? []) as DirectedRefRow[]);
+  const approvedPrompt =
+    job.ephemeral === true ? null : (job.prompt_edited ?? job.prompt_draft)?.trim() || null;
 
   const flowRefs = job.params.flow_references ?? [];
   const flowLogoUrl = job.params.flow_logo_url ?? null;
