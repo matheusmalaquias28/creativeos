@@ -218,6 +218,12 @@ export type ParsedMakeDemand = {
   externalCreatedAt: string | null;
   /** Todas as URLs de imagens de referência da demanda (nível topo + por arte), deduplicadas. */
   referenceImageUrls: string[];
+  /**
+   * As mesmas URLs com a arte a que pertencem (índice em `artes`, 0-based):
+   * imagem que veio em UMA arte só vale para ela; imagem do nível topo (fora
+   * das artes) ou repetida em mais de uma arte vale para todas (`null`).
+   */
+  referenceImages: { url: string; arteIndex: number | null }[];
 };
 
 /**
@@ -234,6 +240,22 @@ function collectReferenceImageUrls(
     payload.imagensReferenciasTexto,
     ...artes.map((arte) => arte.imagensReferencias)
   );
+}
+
+function collectReferenceImages(
+  payload: UnknownRecord,
+  artes: DemandArte[]
+): { url: string; arteIndex: number | null }[] {
+  const owners = new Map<string, Set<number>>();
+  artes.forEach((arte, index) => {
+    for (const url of arte.imagensReferencias) {
+      owners.set(url, (owners.get(url) ?? new Set()).add(index));
+    }
+  });
+  return collectReferenceImageUrls(payload, artes).map((url) => {
+    const arteSet = owners.get(url);
+    return { url, arteIndex: arteSet && arteSet.size === 1 ? [...arteSet][0] : null };
+  });
 }
 
 /**
@@ -279,5 +301,6 @@ export function parseMakeDemandPayload(payload: unknown): ParsedMakeDemand | nul
       ? parsePortugueseDate(createdAtRaw) ?? createdAtRaw
       : null,
     referenceImageUrls: collectReferenceImageUrls(record, artes),
+    referenceImages: collectReferenceImages(record, artes),
   };
 }

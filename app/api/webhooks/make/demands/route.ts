@@ -94,9 +94,9 @@ function fileNameFromUrl(url: string): string {
 async function ingestReferenceImages(
   supabase: ReturnType<typeof createAdminClient>,
   demandId: string,
-  urls: string[]
+  images: { url: string; arteIndex: number | null }[]
 ): Promise<void> {
-  if (urls.length === 0) return;
+  if (images.length === 0) return;
 
   const { data: existing } = await supabase
     .from("demand_reference_image")
@@ -107,10 +107,12 @@ async function ingestReferenceImages(
   const positionBase =
     (existing ?? []).reduce((max, r) => Math.max(max, r.position ?? 0), -1) + 1;
 
-  const inserts = urls
-    .filter((url) => !seen.has(url))
-    .map((url, idx) => ({
+  const inserts = images
+    .filter(({ url }) => !seen.has(url))
+    .map(({ url, arteIndex }, idx) => ({
       demand_id: demandId,
+      // Referência que veio dentro de uma arte só entra no node dessa arte.
+      arte_index: arteIndex,
       storage_path: url,
       storage_url: url,
       file_name: fileNameFromUrl(url),
@@ -293,7 +295,7 @@ export async function POST(request: Request) {
   }
 
   // Persiste as imagens de referência da demanda assim que ela chega.
-  await ingestReferenceImages(supabase, data.id, parsed.referenceImageUrls);
+  await ingestReferenceImages(supabase, data.id, parsed.referenceImages);
   await linkOrphanWarComments(supabase, { kind: "arte", id: data.id, externalId: data.external_id });
 
   // Nota: o Space agora é criado sob demanda ao abrir a página (sem custo) e a

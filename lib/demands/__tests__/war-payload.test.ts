@@ -61,6 +61,20 @@ describe("WAR direct payload", () => {
     expect(folder).toEqual({ url: FOLDER, id: FOLDER_ID });
   });
 
+  it("liga cada referência só à arte em que ela veio", () => {
+    const shared = "https://xxxx.supabase.co/storage/v1/object/public/chat-attachments/geral.png";
+    const parsed = parseMakeDemandPayload({
+      ...WAR_PAYLOAD,
+      imagensReferencias: [shared],
+      artes: WAR_PAYLOAD.artes.map((a) => ({ ...a, imagensReferencias: [...a.imagensReferencias, shared] })),
+    })!;
+    expect(parsed.referenceImages).toEqual([
+      { url: shared, arteIndex: null },
+      { url: "https://xxxx.supabase.co/storage/v1/object/public/chat-attachments/arte1.png", arteIndex: 0 },
+      { url: "https://xxxx.supabase.co/storage/v1/object/public/chat-attachments/arte2.png", arteIndex: 1 },
+    ]);
+  });
+
   it("cai no cliente.drive se briefing.driveMateriais vier vazio", () => {
     const p = {
       ...WAR_PAYLOAD,
