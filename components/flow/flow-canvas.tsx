@@ -925,11 +925,11 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
   return (
     <div className="flex h-full flex-col">
       {/* Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-4 py-2.5 sm:px-6">
+      <div className="flex shrink-0 items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-card px-2 py-2 sm:flex-wrap sm:px-6 sm:py-2.5">
         <span className="hidden text-xs text-muted-foreground md:inline">
           Arraste imagens para o canvas · passe o mouse numa conexão para removê-la · C: tesoura
         </span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] sm:gap-2 [&>button]:shrink-0">
           {/* Auto-save indicator */}
           <span
             aria-live="polite"
@@ -941,11 +941,11 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
           >
             {saving ? (
               <>
-                <Loader2 className="size-3 animate-spin" /> Salvando…
+                <Loader2 className="size-3 animate-spin" /> <span className="max-sm:hidden">Salvando…</span>
               </>
             ) : (
               <>
-                <Check className="size-3" /> Salvo
+                <Check className="size-3" /> <span className="max-sm:hidden">Salvo</span>
               </>
             )}
           </span>
@@ -956,7 +956,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
             onClick={() => setCutMode((on) => !on)}
             title="Tesoura (C): arraste uma linha para cortar várias conexões"
           >
-            <Scissors /> Tesoura
+            <Scissors /> <span className="max-sm:hidden">Tesoura</span>
           </Button>
           <Button
             variant="outline"
@@ -964,14 +964,14 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
             onClick={organize}
             title="Reorganiza o Space: uma faixa por demanda, material do cliente à esquerda"
           >
-            <LayoutGrid /> Organizar
+            <LayoutGrid /> <span className="max-sm:hidden">Organizar</span>
           </Button>
           <Button variant="outline" size="sm" onClick={reset} disabled={busy}>
-            <RotateCcw /> Resetar
+            <RotateCcw /> <span className="max-sm:hidden">Resetar</span>
           </Button>
           <Button variant="outline" size="sm" onClick={() => save(false)} disabled={busy}>
             {saving ? <Loader2 className="animate-spin" /> : <Save />}
-            Salvar
+            <span className="max-sm:hidden">Salvar</span>
           </Button>
           <Button
             variant="destructive"
@@ -980,7 +980,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
             disabled={!hasActiveJobs}
             title="Cancela as gerações em andamento desta demanda"
           >
-            <Pause /> Pausar
+            <Pause /> <span className="max-sm:hidden">Pausar</span>
           </Button>
           <Button size="sm" onClick={execute} disabled={busy}>
             {running ? <Loader2 className="animate-spin" /> : <Play className="fill-current" />}
@@ -1020,12 +1020,12 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
               size={1.2}
               color="var(--border-strong)"
             />
-            <Controls className="overflow-hidden rounded-xl border border-border [&>button]:size-8 [&>button]:border-border" />
+            <Controls className="overflow-hidden rounded-xl border border-border max-sm:!bottom-16 [&>button]:size-8 [&>button]:border-border" />
             <MiniMap
               nodeColor={(n) => minimapNodeColor(n.type)}
               nodeBorderRadius={6}
               maskColor="color-mix(in oklch, var(--background) 65%, transparent)"
-              className="overflow-hidden rounded-xl border border-border shadow-[var(--surface-shadow-elevated)]"
+              className="overflow-hidden rounded-xl border border-border shadow-[var(--surface-shadow-elevated)] max-sm:!hidden"
             />
           </ReactFlow>
         </FlowCanvasContext.Provider>
@@ -1050,7 +1050,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
             <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
               <span className="flex items-center gap-1.5 rounded-full border border-border bg-popover px-3 py-1 text-xs font-medium text-foreground shadow-[var(--surface-shadow-elevated)]">
                 <Scissors className="size-3.5 text-tone-red" />
-                Arraste para cortar conexões · C ou Esc para sair
+                Arraste para cortar conexões<span className="max-sm:hidden"> · C ou Esc para sair</span>
               </span>
             </div>
             {cutStroke && cutStroke.length > 1 && wrapperRef.current && (
@@ -1098,11 +1098,11 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
         )}
 
         {/* Node palette — floating bottom center */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-2 sm:bottom-6 sm:px-4">
           <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-popover p-1.5 shadow-[var(--surface-shadow-elevated),var(--inner-highlight)]">
-            <span className="flex shrink-0 items-center gap-1 px-2 text-xs font-semibold text-muted-foreground">
+            <span className="flex shrink-0 items-center gap-1 px-1.5 text-xs font-semibold text-muted-foreground sm:px-2">
               <Plus className="size-3.5" />
-              Adicionar
+              <span className="max-sm:hidden">Adicionar</span>
             </span>
             <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
             {PALETTE_ITEMS.map(({ type, label, icon: Icon }) => (
@@ -1121,7 +1121,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
                 >
                   <Icon className="size-3.5" strokeWidth={2} />
                 </span>
-                {label}
+                <span className="max-sm:hidden">{label}</span>
               </button>
             ))}
           </div>

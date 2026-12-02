@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseOnboardingAnswers } from "@/services/onboarding";
+import { getClientFlowGraph, hasDemandNodes } from "@/services/flow";
 
 /**
  * O cliente tem material suficiente para gerar o Space? A logo é o requisito
@@ -40,4 +41,26 @@ export async function demandHasMaterial(clientId: string | null): Promise<boolea
 
   // Sem logo não dá pra gerar — é o requisito mínimo.
   return Boolean(logo);
+}
+
+/**
+ * O Space desta demanda já foi iniciado? (grafo com os nodes da demanda no
+ * fluxo compartilhado do cliente, ou flow_graph próprio quando sem cliente).
+ * Permite manter o canvas aberto para demandas iniciadas "sem material".
+ */
+export async function demandHasSpace(demand: {
+  id: string;
+  client_id: string | null;
+}): Promise<boolean> {
+  if (demand.client_id) {
+    const graph = await getClientFlowGraph(demand.client_id);
+    return Boolean(graph && hasDemandNodes(graph, demand.id));
+  }
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("creative_demands")
+    .select("flow_graph")
+    .eq("id", demand.id)
+    .maybeSingle();
+  return Boolean(data?.flow_graph);
 }

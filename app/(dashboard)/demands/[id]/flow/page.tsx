@@ -29,7 +29,7 @@ export default async function DemandFlowPage({ params }: PageProps) {
   const initialGraph = enrichFlowGraphWithProfile(graph, profile);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
       {/* Header */}
       <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
         <Link

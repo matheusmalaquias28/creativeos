@@ -30,7 +30,7 @@ export async function upsertClientFlowGraph(clientId: string, graph: FlowGraph):
   if (error) throw new Error(error.message);
 }
 
-function hasDemandNodes(graph: FlowGraph, demandId: string): boolean {
+export function hasDemandNodes(graph: FlowGraph, demandId: string): boolean {
   return graph.nodes.some(
     (n): n is FlowNode & { type: "arte" } =>
       n.type === "arte" && n.data.demandId === demandId
@@ -103,6 +103,14 @@ export async function getOrCreateClientFlowGraph(
     const existing = (data?.flow_graph as FlowGraph | null) ?? null;
     const base = existing ?? gerarFluxoDaDemanda(demand, numArtes);
     const synced = await syncAndPersistDemandReferences(demand, base);
+    // Primeira visita: persiste o grafo gerado — é o que marca que o Space
+    // desta demanda já foi iniciado (ver demandHasSpace).
+    if (!existing && synced === base) {
+      await supabase
+        .from("creative_demands")
+        .update({ flow_graph: synced, updated_at: new Date().toISOString() })
+        .eq("id", demand.id);
+    }
     return { graph: synced, clientId: null };
   }
 

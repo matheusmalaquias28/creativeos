@@ -7,7 +7,8 @@ import { getDemandById } from "@/services/demands";
 import { getOrCreateClientFlowGraph } from "@/services/flow";
 import { enrichFlowGraphWithProfile } from "@/lib/flow/enrich-graph";
 import { loadFlowCreativeProfile } from "@/lib/flow/load-creative-profile";
-import { demandHasMaterial } from "@/services/space-material";
+import { demandHasMaterial, demandHasSpace } from "@/services/space-material";
+import { StartSpaceWithoutMaterialButton } from "@/components/demands/start-space-without-material-button";
 
 type Demand = NonNullable<Awaited<ReturnType<typeof getDemandById>>>;
 
@@ -21,9 +22,12 @@ export async function DemandSpaceSection({ demand }: { demand: Demand }) {
     demand.briefing?.quantidadeArtes ??
     (demand.artes?.length > 0 ? demand.artes.length : 1);
 
-  const hasMaterial = await demandHasMaterial(demand.client_id ?? null);
+  const [hasMaterial, hasSpace] = await Promise.all([
+    demandHasMaterial(demand.client_id ?? null),
+    demandHasSpace({ id: demand.id, client_id: demand.client_id ?? null }),
+  ]);
 
-  if (!hasMaterial) {
+  if (!hasMaterial && !hasSpace) {
     return (
       <section className="space-y-4">
         <SectionHeader
@@ -37,8 +41,12 @@ export async function DemandSpaceSection({ demand }: { demand: Demand }) {
           <p className="text-sm font-medium text-foreground">Sem material do cliente</p>
           <p className="max-w-sm text-xs text-muted-foreground">
             Cadastre pelo menos a logo do cliente (e, idealmente, referências do
-            acervo) para montar e gerar o Space desta demanda.
+            acervo) para montar e gerar o Space desta demanda — ou comece agora
+            e conecte o material direto no canvas.
           </p>
+          <div className="mt-3">
+            <StartSpaceWithoutMaterialButton demandId={demand.id} />
+          </div>
         </Surface>
       </section>
     );
@@ -69,7 +77,7 @@ export async function DemandSpaceSection({ demand }: { demand: Demand }) {
         }
       />
       <Surface className="overflow-hidden p-0">
-        <div className="h-[70vh] min-h-[480px] w-full">
+        <div className="h-[65dvh] min-h-[420px] w-full sm:h-[70vh] sm:min-h-[480px]">
           <FlowCanvas
             demanda={demand}
             numArtes={numArtes}
