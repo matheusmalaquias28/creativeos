@@ -270,6 +270,19 @@ export async function getInstagramAccount(
   return { igUserId, username: me.username ?? null };
 }
 
+/**
+ * GET /{ig-user-id}?fields=username — o @ de uma conta pelo id. Serve para o
+ * Facebook Login (`EAA…`), em que o /me não é a conta do Instagram.
+ */
+export async function getInstagramUsername(
+  params: Pick<PublishCarouselParams, "igUserId" | "accessToken">,
+  opts: Pick<PublishCarouselOptions, "fetchImpl" | "graphHost"> = {}
+): Promise<string | null> {
+  const graph = createGraphClient(params.accessToken, opts);
+  const res = await graph.call<{ username?: string }>("account", "GET", params.igUserId, { fields: "username" });
+  return res.username ?? null;
+}
+
 export type PublishingQuota = { used: number; total: number | null };
 
 /** GET /{ig-user-id}/content_publishing_limit — publicações via API nas últimas 24h. */

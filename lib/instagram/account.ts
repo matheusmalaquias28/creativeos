@@ -1,6 +1,6 @@
 import type { InstagramAccountInfo } from "@/types/instagram";
 import { InstagramPublishError } from "./errors";
-import { getInstagramAccount, graphHostForToken } from "./publish";
+import { getInstagramAccount, getInstagramUsername, graphHostForToken } from "./publish";
 
 /**
  * Contas do Instagram em que o sistema publica. Ficam no env:
@@ -60,15 +60,26 @@ const CACHE_MS = 10 * 60_000;
 
 async function resolveEnvAccount(entry: EnvAccount, opts: { fetchImpl?: typeof fetch }): Promise<InstagramCredentials> {
   const { accessToken, igUserId } = entry;
+  const hit = cache.get(accessToken);
+  if (hit && Date.now() - hit.at < CACHE_MS && (!igUserId || hit.account.igUserId === igUserId)) return hit.account;
+
   if (graphHostForToken(accessToken) !== "graph.instagram.com") {
     if (!igUserId) {
       throw new InstagramAccountError(`Com token do Facebook Login (EAA…) em ${entry.tokenVar}, defina também ${entry.idVar}.`);
     }
-    return { igUserId, username: null, accessToken };
+    // O id vem do env; o @ é só para mostrar. Se a busca falhar, segue com o id.
+    let username: string | null = null;
+    try {
+      username = await getInstagramUsername({ igUserId, accessToken }, opts);
+    } catch (e) {
+      console.error(`[instagram] conta ${entry.label}: não foi possível ler o @ (${e instanceof Error ? e.message : e})`);
+      return { igUserId, username: null, accessToken };
+    }
+    const account = { igUserId, username, accessToken };
+    cache.set(accessToken, { account, at: Date.now() });
+    return account;
   }
 
-  const hit = cache.get(accessToken);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.account;
   let me: InstagramAccountInfo;
   try {
     me = await getInstagramAccount({ accessToken }, opts);

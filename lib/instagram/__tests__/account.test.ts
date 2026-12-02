@@ -58,14 +58,24 @@ describe("contas do Instagram no env", () => {
     });
   });
 
-  it("token EAA usa o id do env sem chamar o /me", async () => {
+  it("token EAA usa o id do env e busca o @ dessa conta", async () => {
     process.env.INSTAGRAM_ACCESS_TOKEN_2 = "EAAtoken";
     process.env.INSTAGRAM_IG_USER_ID_2 = "17841454458724946";
-    const fetchImpl = fakeMe({});
+    const fetchImpl = fakeMe({ EAAtoken: { user_id: "17841454458724946", username: "previtas" } });
     await expect(listAccounts({ fetchImpl })).resolves.toEqual([
+      { igUserId: "17841454458724946", username: "previtas", accessToken: "EAAtoken" },
+    ]);
+    const url = new URL(String(vi.mocked(fetchImpl).mock.calls[0][0]));
+    expect(url.host).toBe("graph.facebook.com");
+    expect(url.pathname).toMatch(/\/17841454458724946$/);
+  });
+
+  it("token EAA sem conseguir ler o @ continua com o id", async () => {
+    process.env.INSTAGRAM_ACCESS_TOKEN_2 = "EAAtoken";
+    process.env.INSTAGRAM_IG_USER_ID_2 = "17841454458724946";
+    await expect(listAccounts({ fetchImpl: fakeMe({}) })).resolves.toEqual([
       { igUserId: "17841454458724946", username: null, accessToken: "EAAtoken" },
     ]);
-    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("conta com problema fica de fora sem derrubar as outras", async () => {
