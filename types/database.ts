@@ -307,6 +307,10 @@ export type Database = {
           art_auto_generation_delivery_id: string | null;
           art_auto_generation_acked_at: string | null;
           art_auto_generation_attempts: number;
+          art_auto_generation_task: string | null;
+          art_auto_generation_redos: Json;
+          art_auto_generation_summary: string | null;
+          art_auto_generation_dispatched_at: string | null;
           raw_payload: Json;
           magnific_space_id: string | null;
           magnific_space_url: string | null;
@@ -353,6 +357,10 @@ export type Database = {
           art_auto_generation_delivery_id?: string | null;
           art_auto_generation_acked_at?: string | null;
           art_auto_generation_attempts?: number;
+          art_auto_generation_task?: string | null;
+          art_auto_generation_redos?: Json;
+          art_auto_generation_summary?: string | null;
+          art_auto_generation_dispatched_at?: string | null;
           raw_payload?: Json;
           magnific_space_id?: string | null;
           magnific_space_url?: string | null;
@@ -397,6 +405,10 @@ export type Database = {
           art_auto_generation_delivery_id: string | null;
           art_auto_generation_acked_at: string | null;
           art_auto_generation_attempts: number;
+          art_auto_generation_task: string | null;
+          art_auto_generation_redos: Json;
+          art_auto_generation_summary: string | null;
+          art_auto_generation_dispatched_at: string | null;
           raw_payload: Json;
           magnific_space_id: string | null;
           magnific_space_url: string | null;

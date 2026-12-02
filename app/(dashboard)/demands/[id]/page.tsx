@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { AlertTriangle, ExternalLink, FileText, ImageIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, FileText, ImageIcon } from "lucide-react";
 import { DashboardPage } from "@/components/layout/dashboard-page";
 import { SectionHeader } from "@/components/layout/section-header";
 import { DemandDetailStatusBar } from "@/components/demands/demand-detail-status-bar";
@@ -270,6 +270,18 @@ export default async function DemandDetailPage({ params }: PageProps) {
                 <p className="font-semibold text-foreground">A geração automática precisa de revisão</p>
                 <p className="mt-1 text-muted-foreground">{demand.art_auto_generation_error}</p>
                 <p className="mt-1 text-muted-foreground">As artes que foram geradas continuam no estúdio; nenhuma foi enviada ao Drive.</p>
+              </div>
+            </div>
+          </Surface>
+        ) : null}
+
+        {demand.art_auto_generation_status === "awaiting_review" && demand.art_auto_generation_summary ? (
+          <Surface padding="sm" className={cn("border", tones.green.border)}>
+            <div className="flex items-start gap-2 text-sm">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-tone-green" />
+              <div>
+                <p className="font-semibold text-foreground">Artes revisadas pelo agente — aguardando sua aprovação</p>
+                <p className="mt-1 whitespace-pre-line text-muted-foreground">{demand.art_auto_generation_summary}</p>
               </div>
             </div>
           </Surface>

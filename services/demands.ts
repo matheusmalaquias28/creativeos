@@ -122,6 +122,9 @@ function mapDemandListRow(
     art_auto_generation_error: row.art_auto_generation_error
       ? String(row.art_auto_generation_error)
       : null,
+    art_auto_generation_summary: row.art_auto_generation_summary
+      ? String(row.art_auto_generation_summary)
+      : null,
     magnific_space_id: row.magnific_space_id ? String(row.magnific_space_id) : null,
     magnific_space_url: row.magnific_space_url ? String(row.magnific_space_url) : null,
     magnific_space_status:
@@ -135,7 +138,7 @@ function mapDemandListRow(
   };
 }
 
-function parseBriefing(value: unknown): DemandBriefing {
+export function parseBriefing(value: unknown): DemandBriefing {
   const record = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
     titulo: typeof record.titulo === "string" ? record.titulo : "",

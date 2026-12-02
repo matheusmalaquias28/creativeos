@@ -103,11 +103,19 @@ As migrações 20261115100000_automatic_creative_demand_due_dates.sql, 202611151
 
 ### Criação de artes para revisão
 
-Após o prazo ser definido, o endpoint encaminha até seis demandas por dia para a rotina OpenBot CreativeOS: processar demanda de arte. O agente verifica a copy, logo e referências, ajusta o prompt e gera Feed 4:5. Cada arte recebe no máximo uma geração inicial; Stories, exportação ao Drive e publicação esperam aprovação expressa do usuário. O status operacional da demanda permanece sem alteração durante a revisão.
+Com `CREATIVE_AUTO_GENERATION=true`, o código gera e o agente só revisa:
+
+1. O cron define data e status (regra acima) e pega até seis demandas por dia com cliente cadastrado.
+2. O servidor gera as artes Feed pelo Space da demanda — o mesmo "Executar" do canvas, então tudo que entrou na geração fica visível no Space.
+3. Com as artes prontas, o OpenBot recebe o evento `creative_demand_review`: `arts[]` (`artIndex`, `imageUrl`, `promptText`, `headline`, `cta`, `redosLeft`), briefing, `demandUrl`, `spaceUrl` e as URLs `ackUrl`, `redoUrl`, `artStatusUrl` e `completeUrl` (já com demandId, deliveryId e token).
+4. O agente confirma na `ackUrl`, olha cada `imageUrl` e, para refazer uma arte, faz POST na `redoUrl` com `{ "artIndex": N, "adjustment": "..." }`. O ajuste vira a linha `Ajuste da revisão: ...` no prompt do node (visível no Space) e a resposta traz a nova imagem — ou 202, e o status sai em `artStatusUrl&artIndex=N`. No máximo 2 refações por arte (409 `redo_limit`).
+5. No fim, POST na `completeUrl` com `{ "summary": "...", "needsAttention": false }` → a demanda fica aguardando aprovação humana, com o resumo na página. `needsAttention: true` deixa o resumo como alerta.
+
+Stories, exportação ao Drive e publicação continuam esperando aprovação expressa do usuário. O status operacional da demanda (WAR) não muda durante a revisão. Sem `CREATIVE_AUTO_GENERATION`, vale o fluxo antigo: o agente recebe `creative_demand_ready` (action `scheduled`) e gera ele mesmo. Clientes em onboarding seguem recebendo `action: check_materials`. A revisão automática pelo Claude dentro do worker fica desligada (só com `ART_REVIEW_ENABLED=1`). Migração: 20261202180000_creative_agent_review_flow.sql.
 
 Na Vercel do projeto CreativeOS, configure OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL, OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET e CREATIVEOS_APP_URL. O segredo precisa ser o mesmo que está em Routines settings; ele não deve ser colocado no repositório ou no chat. O endpoint não retira tarefas da fila enquanto URL e segredo não estiverem configurados.
 
-Cada envio traz `deliveryId` e `ackUrl`. A rotina do OpenBot deve dar POST na `ackUrl` antes de gerar e só seguir com `{ "proceed": true }` (409 = entrega antiga ou já confirmada, não processar). Com `OPENBOT_CREATIVE_DEMAND_ACK_REQUIRED=true`, entregas sem confirmação em 30 minutos (PC desligado) voltam para a fila e são reenviadas no próximo tick. Migração: 20261202120000_creative_agent_ack_lease.sql.
+Cada envio traz `deliveryId` e `ackUrl`. A rotina do OpenBot deve dar POST na `ackUrl` antes de gerar e só seguir com `{ "proceed": true }` (409 = entrega antiga ou já confirmada, não processar). Se a resposta se perder (timeout ou erro de rede), o agente pode repetir o POST da mesma `ackUrl` em até 15 minutos e recebe `proceed: true` de novo. Com `OPENBOT_CREATIVE_DEMAND_ACK_REQUIRED=true`, entregas sem confirmação em 30 minutos (PC desligado) voltam para a fila e são reenviadas no próximo tick. Migração: 20261202120000_creative_agent_ack_lease.sql.
 
 ## Arquitetura
 

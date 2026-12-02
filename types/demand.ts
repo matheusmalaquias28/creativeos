@@ -106,6 +106,8 @@ export type CreativeDemand = {
   art_auto_generation_started_at?: string | null;
   art_auto_generation_finished_at?: string | null;
   art_auto_generation_error?: string | null;
+  /** Resumo da revisão feita pelo agente (OpenBot). */
+  art_auto_generation_summary?: string | null;
   magnific_space_id: string | null;
   magnific_space_url: string | null;
   magnific_space_status: MagnificSpaceStatus;

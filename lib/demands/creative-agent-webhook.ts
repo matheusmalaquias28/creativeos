@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
-type DemandSnapshot = {
+export type DemandSnapshot = {
   id: string;
   external_id: string;
   client_name_external: string | null;
@@ -12,19 +12,38 @@ type DemandSnapshot = {
   is_archived: boolean;
 };
 
+/** Uma arte pronta para o agente revisar. */
+export type ReviewArt = {
+  artIndex: number;
+  imageUrl: string;
+  versionNumber: number;
+  /** Texto do prompt do node (o que foi pedido ao modelo, inclusive a copy). */
+  promptText: string | null;
+  headline: string | null;
+  subheadline: string | null;
+  cta: string | null;
+  redosLeft: number;
+};
+
+/** Refações que o agente pode pedir por arte, por pacote de revisão. */
+export const MAX_AGENT_REDOS_PER_ART = 2;
+
 function demandName(briefing: unknown, fallback: string): string {
   if (!briefing || typeof briefing !== "object" || Array.isArray(briefing)) return fallback;
   const title = (briefing as Record<string, unknown>).titulo;
   return typeof title === "string" && title.trim() ? title.trim() : fallback;
 }
 
-function ackSecret(): string | null {
+function agentSecret(): string | null {
   return process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET?.trim() || null;
 }
 
-/** Token da ackUrl: amarra a confirmação a esta demanda + esta entrega. */
+/**
+ * Token das URLs do agente (ack, refazer, status, concluir): amarra a chamada
+ * a esta demanda + esta entrega. Entrega nova = token novo.
+ */
 export function creativeAgentAckToken(demandId: string, deliveryId: string): string | null {
-  const secret = ackSecret();
+  const secret = agentSecret();
   if (!secret) return null;
   return createHmac("sha256", secret).update(`ack.${demandId}.${deliveryId}`).digest("hex");
 }
@@ -39,70 +58,44 @@ export function verifyCreativeAgentAckToken(
   return timingSafeEqual(Buffer.from(token), Buffer.from(expected));
 }
 
-/**
- * Entrega uma demanda estável ao agente para operação visual no Storm.
- *
- * O payload traz `ackUrl`: o agente DEVE dar POST nela antes de gerar qualquer
- * arte e só seguir se a resposta for `{ proceed: true }`. Sem essa confirmação
- * em 30 min a demanda volta para a fila e é reenviada (o relay do OpenBot
- * aceita o webhook mesmo com o PC do agente desligado).
- */
-export async function notifyCreativeDemandAgent(
-  demand: DemandSnapshot,
-  action: "scheduled" | "check_materials",
-  deliveryId: string
-): Promise<boolean> {
+/** URL de uma rota do agente já com demandId/deliveryId/token (ou null sem config). */
+export function agentEndpointUrl(path: string, demandId: string, deliveryId: string): string | null {
+  const baseUrl = process.env.CREATIVEOS_APP_URL?.trim();
+  const token = creativeAgentAckToken(demandId, deliveryId);
+  if (!baseUrl || !token) return null;
+  try {
+    const u = new URL(path, baseUrl);
+    u.searchParams.set("demandId", demandId);
+    u.searchParams.set("deliveryId", deliveryId);
+    u.searchParams.set("token", token);
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+function appUrl(path: string): string | null {
+  const baseUrl = process.env.CREATIVEOS_APP_URL?.trim();
+  if (!baseUrl) return null;
+  try {
+    return new URL(path, baseUrl).toString();
+  } catch {
+    console.warn("[creative-agent-webhook] CREATIVEOS_APP_URL inválida; evento sem link");
+    return null;
+  }
+}
+
+/** POST assinado (HMAC) para o webhook do OpenBot. true = relay aceitou. */
+async function sendAgentEvent(type: string, data: Record<string, unknown>, deliveryId: string): Promise<boolean> {
   const url = process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL?.trim();
-  const secret = process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET?.trim();
+  const secret = agentSecret();
   if (!url || !secret) {
     console.warn("[creative-agent-webhook] OpenBot webhook não configurado");
     return false;
   }
 
-  const baseUrl = process.env.CREATIVEOS_APP_URL?.trim();
-  let demandUrl: string | null = null;
-  if (baseUrl) {
-    try {
-      demandUrl = new URL(`/demands/${demand.id}`, baseUrl).toString();
-    } catch {
-      console.warn("[creative-agent-webhook] CREATIVEOS_APP_URL inválida; evento sem link");
-    }
-  }
-
-  let ackUrl: string | null = null;
-  const ackToken = creativeAgentAckToken(demand.id, deliveryId);
-  if (baseUrl && ackToken) {
-    try {
-      const u = new URL("/api/creative-agent/ack", baseUrl);
-      u.searchParams.set("demandId", demand.id);
-      u.searchParams.set("deliveryId", deliveryId);
-      u.searchParams.set("token", ackToken);
-      ackUrl = u.toString();
-    } catch {
-      // CREATIVEOS_APP_URL inválida — já avisado acima.
-    }
-  }
-
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const body = JSON.stringify({
-    type: "creative_demand_ready",
-    occurredAt: new Date().toISOString(),
-    data: {
-      demandId: demand.id,
-      externalId: demand.external_id,
-      clientName: demand.client_name_external || "Cliente",
-      demandName: demandName(demand.briefing, demand.external_id),
-      briefing: demand.briefing,
-      artes: demand.artes,
-      demandUrl,
-      deliveryId,
-      ackUrl,
-      action,
-      status: demand.status,
-      dueDate: demand.due_date,
-      expectedUpdatedAt: demand.updated_at,
-    },
-  });
+  const body = JSON.stringify({ type, occurredAt: new Date().toISOString(), data });
   const signature = createHmac("sha256", secret)
     .update(`${timestamp}.${deliveryId}.${body}`)
     .digest("hex");
@@ -135,4 +128,66 @@ export async function notifyCreativeDemandAgent(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function baseDemandData(demand: DemandSnapshot, deliveryId: string) {
+  return {
+    demandId: demand.id,
+    externalId: demand.external_id,
+    clientName: demand.client_name_external || "Cliente",
+    demandName: demandName(demand.briefing, demand.external_id),
+    briefing: demand.briefing,
+    demandUrl: appUrl(`/demands/${demand.id}`),
+    deliveryId,
+    ackUrl: agentEndpointUrl("/api/creative-agent/ack", demand.id, deliveryId),
+    status: demand.status,
+    dueDate: demand.due_date,
+    expectedUpdatedAt: demand.updated_at,
+  };
+}
+
+/**
+ * Demanda entregue ao agente para ele agir: `check_materials` (onboarding —
+ * conferir a pasta Materiais no Drive) ou `scheduled` (fluxo antigo, em que o
+ * próprio agente gera as artes; só com CREATIVE_AUTO_GENERATION desligada). O
+ * agente dá POST na `ackUrl` antes de agir e só segue com `{ proceed: true }`.
+ */
+export async function notifyCreativeDemandAgent(
+  demand: DemandSnapshot,
+  action: "scheduled" | "check_materials",
+  deliveryId: string
+): Promise<boolean> {
+  return sendAgentEvent(
+    "creative_demand_ready",
+    { ...baseDemandData(demand, deliveryId), artes: demand.artes, action },
+    deliveryId
+  );
+}
+
+/**
+ * Pacote de revisão: as artes já foram geradas pelo servidor (Space). O agente
+ * confirma na `ackUrl`, olha cada `imageUrl` e, para cada arte com problema,
+ * chama `redoUrl` com { artIndex, adjustment } (no máximo
+ * MAX_AGENT_REDOS_PER_ART por arte). No fim chama `completeUrl` com
+ * { summary, needsAttention }.
+ */
+export async function notifyCreativeDemandReview(
+  demand: DemandSnapshot,
+  arts: ReviewArt[],
+  deliveryId: string
+): Promise<boolean> {
+  return sendAgentEvent(
+    "creative_demand_review",
+    {
+      ...baseDemandData(demand, deliveryId),
+      action: "review",
+      spaceUrl: appUrl(`/demands/${demand.id}/flow`),
+      arts,
+      maxRedosPerArt: MAX_AGENT_REDOS_PER_ART,
+      redoUrl: agentEndpointUrl("/api/creative-agent/redo", demand.id, deliveryId),
+      artStatusUrl: agentEndpointUrl("/api/creative-agent/art", demand.id, deliveryId),
+      completeUrl: agentEndpointUrl("/api/creative-agent/complete", demand.id, deliveryId),
+    },
+    deliveryId
+  );
 }

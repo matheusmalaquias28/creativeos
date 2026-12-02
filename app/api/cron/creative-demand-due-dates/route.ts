@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyWarDueDateChange } from "@/lib/demands/war-status-callback";
 import { notifyCreativeDemandAgent } from "@/lib/demands/creative-agent-webhook";
+import { dispatchReviewReady, settleStaleGenerations, startAutoGeneration } from "@/lib/demands/auto-generation";
 
 export const maxDuration = 300;
 
@@ -58,17 +59,37 @@ async function run(request: Request) {
       if (requeueError) throw new Error(requeueError.message);
       agentTasksRequeued = requeued ?? 0;
     }
+    // Fluxo novo (CREATIVE_AUTO_GENERATION=true): o SERVIDOR gera as artes pelo
+    // Space e o agente só recebe o pacote de revisão. Desligado = fluxo antigo
+    // (o agente recebe a demanda e gera ele mesmo).
+    const autoGeneration = process.env.CREATIVE_AUTO_GENERATION?.trim() === "true";
+    let generationStarted = 0;
+    let reviewDispatched = 0;
+    if (agentWebhookConfigured && autoGeneration) {
+      await settleStaleGenerations();
+      reviewDispatched = await dispatchReviewReady();
+    }
+
     const { data: claims, error: claimError } = agentWebhookConfigured
       ? await createAdminClient().rpc("claim_creative_demand_agent_task", {})
       : { data: [], error: null };
     if (claimError) throw new Error(claimError.message);
 
     for (const claim of claims ?? []) {
-      if (claim.result_action === "blocked") {
+      if (claim.result_action !== "claimed" && claim.result_action !== "check_materials") continue;
+
+      if (claim.result_action === "claimed" && autoGeneration) {
+        const started = await startAutoGeneration(claim.result_demand_id);
+        if (started.ok) {
+          generationStarted += 1;
+          after(() =>
+            started.run().catch((err: unknown) => {
+              console.error("[creative-demand-due-dates] geração automática falhou:", err instanceof Error ? err.message : err);
+            })
+          );
+        }
         continue;
       }
-
-      if (claim.result_action !== "claimed" && claim.result_action !== "check_materials") continue;
 
       const supabase = createAdminClient();
       const deliveryId = randomUUID();
@@ -81,8 +102,10 @@ async function run(request: Request) {
         .from("creative_demands")
         .update({
           art_auto_generation_status: "awaiting_agent",
+          art_auto_generation_task: claim.result_action === "check_materials" ? "check_materials" : "scheduled",
           art_auto_generation_delivery_id: deliveryId,
           art_auto_generation_acked_at: null,
+          art_auto_generation_dispatched_at: new Date().toISOString(),
           art_auto_generation_attempts: (current?.art_auto_generation_attempts ?? 0) + 1,
         })
         .eq("id", claim.result_demand_id)
@@ -123,14 +146,12 @@ async function run(request: Request) {
       }
     }
 
-    if (assigned || agentTaskDispatched || agentTasksRequeued) {
-      console.info(
-        "[creative-demand-due-dates]",
-        JSON.stringify({ assigned, agentTaskDispatched, agentTasksRequeued })
-      );
+    const summary = { assigned, agentTaskDispatched, agentTasksRequeued, generationStarted, reviewDispatched };
+    if (Object.values(summary).some(Boolean)) {
+      console.info("[creative-demand-due-dates]", JSON.stringify(summary));
     }
 
-    return NextResponse.json({ ok: true, assigned, agentTaskDispatched, agentTasksRequeued });
+    return NextResponse.json({ ok: true, ...summary });
   } catch (error) {
     console.error("[creative-demand-due-dates] falhou", error);
     return NextResponse.json(
