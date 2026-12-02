@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyWarDueDateChange } from "@/lib/demands/war-status-callback";
@@ -42,6 +43,21 @@ async function run(request: Request) {
       process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL?.trim() &&
         process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET?.trim()
     );
+
+    // Entregas sem confirmação do agente há 30 min (PC desligado: o relay do
+    // OpenBot aceitou mas ninguém processou) voltam para a fila e são reenviadas.
+    // Só liga com OPENBOT_CREATIVE_DEMAND_ACK_REQUIRED=true — antes da rotina do
+    // OpenBot chamar a ackUrl, tudo pareceria "não confirmado" e seria reenviado.
+    let agentTasksRequeued = 0;
+    const ackRequired = process.env.OPENBOT_CREATIVE_DEMAND_ACK_REQUIRED?.trim() === "true";
+    if (agentWebhookConfigured && ackRequired) {
+      const { data: requeued, error: requeueError } = await createAdminClient().rpc(
+        "requeue_unacked_creative_agent_tasks",
+        {}
+      );
+      if (requeueError) throw new Error(requeueError.message);
+      agentTasksRequeued = requeued ?? 0;
+    }
     const { data: claims, error: claimError } = agentWebhookConfigured
       ? await createAdminClient().rpc("claim_creative_demand_agent_task", {})
       : { data: [], error: null };
@@ -55,9 +71,20 @@ async function run(request: Request) {
       if (claim.result_action !== "claimed" && claim.result_action !== "check_materials") continue;
 
       const supabase = createAdminClient();
+      const deliveryId = randomUUID();
+      const { data: current } = await supabase
+        .from("creative_demands")
+        .select("art_auto_generation_attempts")
+        .eq("id", claim.result_demand_id)
+        .maybeSingle();
       const { data: handedOff, error: handoffError } = await supabase
         .from("creative_demands")
-        .update({ art_auto_generation_status: "awaiting_agent" })
+        .update({
+          art_auto_generation_status: "awaiting_agent",
+          art_auto_generation_delivery_id: deliveryId,
+          art_auto_generation_acked_at: null,
+          art_auto_generation_attempts: (current?.art_auto_generation_attempts ?? 0) + 1,
+        })
         .eq("id", claim.result_demand_id)
         .eq("art_auto_generation_status", "processing")
         .eq("is_archived", false)
@@ -77,28 +104,33 @@ async function run(request: Request) {
 
       const sent = await notifyCreativeDemandAgent(
         demand,
-        claim.result_action === "check_materials" ? "check_materials" : "scheduled"
+        claim.result_action === "check_materials" ? "check_materials" : "scheduled",
+        deliveryId
       );
       if (sent) {
         agentTaskDispatched += 1;
       } else {
         const { error: retryError } = await supabase
           .from("creative_demands")
-          .update({ art_auto_generation_status: "pending", art_auto_generation_started_at: null })
+          // Volta pro estado que o claim aceita: `ready` com prazo, `pending` sem.
+          .update({
+            art_auto_generation_status: demand.due_date ? "ready" : "pending",
+            art_auto_generation_started_at: null,
+          })
           .eq("id", demand.id)
           .eq("art_auto_generation_status", "awaiting_agent");
         if (retryError) throw new Error(retryError.message);
       }
     }
 
-    if (assigned || agentTaskDispatched) {
+    if (assigned || agentTaskDispatched || agentTasksRequeued) {
       console.info(
         "[creative-demand-due-dates]",
-        JSON.stringify({ assigned, agentTaskDispatched })
+        JSON.stringify({ assigned, agentTaskDispatched, agentTasksRequeued })
       );
     }
 
-    return NextResponse.json({ ok: true, assigned, agentTaskDispatched });
+    return NextResponse.json({ ok: true, assigned, agentTaskDispatched, agentTasksRequeued });
   } catch (error) {
     console.error("[creative-demand-due-dates] falhou", error);
     return NextResponse.json(

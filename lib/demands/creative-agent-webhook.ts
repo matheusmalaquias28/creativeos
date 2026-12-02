@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 
 type DemandSnapshot = {
   id: string;
@@ -18,10 +18,39 @@ function demandName(briefing: unknown, fallback: string): string {
   return typeof title === "string" && title.trim() ? title.trim() : fallback;
 }
 
-/** Entrega uma demanda estável ao agente para operação visual no Storm. */
+function ackSecret(): string | null {
+  return process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET?.trim() || null;
+}
+
+/** Token da ackUrl: amarra a confirmação a esta demanda + esta entrega. */
+export function creativeAgentAckToken(demandId: string, deliveryId: string): string | null {
+  const secret = ackSecret();
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(`ack.${demandId}.${deliveryId}`).digest("hex");
+}
+
+export function verifyCreativeAgentAckToken(
+  demandId: string,
+  deliveryId: string,
+  token: string
+): boolean {
+  const expected = creativeAgentAckToken(demandId, deliveryId);
+  if (!expected || token.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+}
+
+/**
+ * Entrega uma demanda estável ao agente para operação visual no Storm.
+ *
+ * O payload traz `ackUrl`: o agente DEVE dar POST nela antes de gerar qualquer
+ * arte e só seguir se a resposta for `{ proceed: true }`. Sem essa confirmação
+ * em 30 min a demanda volta para a fila e é reenviada (o relay do OpenBot
+ * aceita o webhook mesmo com o PC do agente desligado).
+ */
 export async function notifyCreativeDemandAgent(
   demand: DemandSnapshot,
-  action: "scheduled" | "check_materials"
+  action: "scheduled" | "check_materials",
+  deliveryId: string
 ): Promise<boolean> {
   const url = process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL?.trim();
   const secret = process.env.OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET?.trim();
@@ -40,8 +69,21 @@ export async function notifyCreativeDemandAgent(
     }
   }
 
+  let ackUrl: string | null = null;
+  const ackToken = creativeAgentAckToken(demand.id, deliveryId);
+  if (baseUrl && ackToken) {
+    try {
+      const u = new URL("/api/creative-agent/ack", baseUrl);
+      u.searchParams.set("demandId", demand.id);
+      u.searchParams.set("deliveryId", deliveryId);
+      u.searchParams.set("token", ackToken);
+      ackUrl = u.toString();
+    } catch {
+      // CREATIVEOS_APP_URL inválida — já avisado acima.
+    }
+  }
+
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const deliveryId = randomUUID();
   const body = JSON.stringify({
     type: "creative_demand_ready",
     occurredAt: new Date().toISOString(),
@@ -53,6 +95,8 @@ export async function notifyCreativeDemandAgent(
       briefing: demand.briefing,
       artes: demand.artes,
       demandUrl,
+      deliveryId,
+      ackUrl,
       action,
       status: demand.status,
       dueDate: demand.due_date,

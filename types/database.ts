@@ -304,6 +304,9 @@ export type Database = {
           art_auto_generation_started_at: string | null;
           art_auto_generation_finished_at: string | null;
           art_auto_generation_error: string | null;
+          art_auto_generation_delivery_id: string | null;
+          art_auto_generation_acked_at: string | null;
+          art_auto_generation_attempts: number;
           raw_payload: Json;
           magnific_space_id: string | null;
           magnific_space_url: string | null;
@@ -347,6 +350,9 @@ export type Database = {
           art_auto_generation_started_at?: string | null;
           art_auto_generation_finished_at?: string | null;
           art_auto_generation_error?: string | null;
+          art_auto_generation_delivery_id?: string | null;
+          art_auto_generation_acked_at?: string | null;
+          art_auto_generation_attempts?: number;
           raw_payload?: Json;
           magnific_space_id?: string | null;
           magnific_space_url?: string | null;
@@ -388,6 +394,9 @@ export type Database = {
           art_auto_generation_started_at: string | null;
           art_auto_generation_finished_at: string | null;
           art_auto_generation_error: string | null;
+          art_auto_generation_delivery_id: string | null;
+          art_auto_generation_acked_at: string | null;
+          art_auto_generation_attempts: number;
           raw_payload: Json;
           magnific_space_id: string | null;
           magnific_space_url: string | null;
@@ -1735,6 +1744,14 @@ export type Database = {
           result_action: "claimed" | "blocked" | "check_materials";
           result_error: string | null;
         }[];
+      };
+      requeue_unacked_creative_agent_tasks: {
+        Args: { p_now?: string; p_lease?: string };
+        Returns: number;
+      };
+      ack_creative_demand_agent_task: {
+        Args: { p_demand_id: string; p_delivery_id: string; p_now?: string };
+        Returns: string;
       };
     };
     Enums: {

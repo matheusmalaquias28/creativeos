@@ -107,6 +107,8 @@ Após o prazo ser definido, o endpoint encaminha até seis demandas por dia para
 
 Na Vercel do projeto CreativeOS, configure OPENBOT_CREATIVE_DEMAND_WEBHOOK_URL, OPENBOT_CREATIVE_DEMAND_WEBHOOK_SECRET e CREATIVEOS_APP_URL. O segredo precisa ser o mesmo que está em Routines settings; ele não deve ser colocado no repositório ou no chat. O endpoint não retira tarefas da fila enquanto URL e segredo não estiverem configurados.
 
+Cada envio traz `deliveryId` e `ackUrl`. A rotina do OpenBot deve dar POST na `ackUrl` antes de gerar e só seguir com `{ "proceed": true }` (409 = entrega antiga ou já confirmada, não processar). Com `OPENBOT_CREATIVE_DEMAND_ACK_REQUIRED=true`, entregas sem confirmação em 30 minutos (PC desligado) voltam para a fila e são reenviadas no próximo tick. Migração: 20261202120000_creative_agent_ack_lease.sql.
+
 ## Arquitetura
 
 | Camada | Responsabilidade |
