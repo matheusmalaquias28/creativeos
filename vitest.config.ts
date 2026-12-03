@@ -5,7 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["**/__tests__/**/*.test.ts", "**/*.test.ts"],
-    exclude: ["node_modules", ".next"],
+    // `.claude/**` ignora cópias de worktrees de outras sessões aninhadas aqui.
+    exclude: ["node_modules", ".next", "**/.claude/**"],
   },
   resolve: {
     alias: {
