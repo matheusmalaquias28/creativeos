@@ -25,6 +25,7 @@ function formatDate(value: string | null): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -126,6 +127,16 @@ export function DemandCard({
               <Badge variant="highlight" className="gap-1">
                 <Sparkles className="size-3" />
                 Nova
+              </Badge>
+            )}
+            {demand.art_auto_generation_status === "awaiting_review" && (
+              <Badge
+                variant="violet"
+                title="O bot gerou as artes e já revisou — aguardando sua aprovação"
+                className="gap-1"
+              >
+                <Sparkles className="size-3" />
+                IA aguardando aprovação
               </Badge>
             )}
             {clientNotFound && (

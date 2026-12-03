@@ -12,6 +12,16 @@ export function dueDateToInputValue(value: string | null): string {
 }
 
 /**
+ * Valor de data de entrega para o callback do WAR: "YYYY-MM-DD" no fuso de São
+ * Paulo. O WAR lê o dia direto dessa string — mandar o ISO em UTC fazia uma
+ * sexta 23:59 BRT (persistida como sábado em UTC) chegar como o dia seguinte lá
+ * (ex.: Storm no dia 04, WAR no dia 05).
+ */
+export function dueDateToWarDate(value: string | null): string | null {
+  return dueDateToInputValue(value) || null;
+}
+
+/**
  * "YYYY-MM-DD" → ISO no fim do dia em São Paulo (23:59). Assim a demanda só
  * fica "Atrasada" depois que o dia de entrega termina, não à meia-noite dele.
  */

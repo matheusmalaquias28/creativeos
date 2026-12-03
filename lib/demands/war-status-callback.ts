@@ -8,6 +8,8 @@
  * (`DEMANDAS_WEBHOOK_SECRET`) vem do ambiente; nunca trafega no payload.
  */
 
+import { dueDateToWarDate } from "@/lib/demands/due-date";
+
 const CALLBACK_TIMEOUT_MS = 8000;
 const DEFAULT_HEADER = "x-api-key";
 
@@ -135,7 +137,9 @@ export async function notifyWarDueDateChange(params: {
   await postToWar(rawPayload, {
     id: externalId,
     ...(status ? { status } : {}),
-    dueDate,
+    // Dia no fuso de São Paulo, não o ISO em UTC: o WAR lê o dia direto da
+    // string e uma sexta 23:59 BRT chegava como sábado.
+    dueDate: dueDateToWarDate(dueDate),
     updatedBy,
   });
 }

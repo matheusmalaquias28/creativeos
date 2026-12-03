@@ -78,7 +78,7 @@ function firstArteHeadline(value: unknown): DemandArte[] {
 }
 
 const DEMAND_LIST_SELECT =
-  "id, external_id, client_id, client_name_external, client_not_found, tipo, gestor, status, is_archived, is_new, started_at, completed_at, elapsed_seconds, due_date, external_created_at, created_at, updated_at, briefing, artes, magnific_space_id, magnific_space_url, magnific_space_status, magnific_space_error, magnific_space_nodes, clients(name)";
+  "id, external_id, client_id, client_name_external, client_not_found, tipo, gestor, status, is_archived, is_new, started_at, completed_at, elapsed_seconds, due_date, external_created_at, created_at, updated_at, briefing, artes, art_auto_generation_status, magnific_space_id, magnific_space_url, magnific_space_status, magnific_space_error, magnific_space_nodes, clients(name)";
 
 function mapDemandListRow(
   row: Record<string, unknown>,
