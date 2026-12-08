@@ -1,3 +1,5 @@
+// Mantido só porque types/database.ts ainda descreve a tabela legada creative_brains.
+// O recurso Creative Brain foi removido do app; não use em código novo.
 export type ProductionRules = {
   layoutAndSpacing: string[];
   typography: string[];
@@ -21,22 +23,4 @@ export type BrandDna = {
   visualKeywords: string[];
   productionRules?: ProductionRules;
   referenceInsights?: ReferenceInsight[];
-};
-
-export type CreativeBrainStatus =
-  | "generating"
-  | "draft"
-  | "approved"
-  | "archived"
-  | "failed";
-
-export type CreativeBrain = {
-  id: string;
-  client_id: string;
-  brand_dna: BrandDna;
-  version: number;
-  status: CreativeBrainStatus;
-  generated_by: string | null;
-  created_at: string;
-  updated_at: string;
 };

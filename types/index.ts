@@ -1,11 +1,3 @@
-export type { GeneratedCreative, GeneratedCreativeStatus } from "./creative";
-export type {
-  BrandDna,
-  CreativeBrain,
-  CreativeBrainStatus,
-  ProductionRules,
-  ReferenceInsight,
-} from "./creative-brain";
 export type {
   Client,
   ClientListItem,

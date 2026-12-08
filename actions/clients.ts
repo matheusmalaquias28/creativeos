@@ -243,7 +243,6 @@ function revalidateClientPaths(clientId: string) {
   revalidatePath("/clients");
   revalidatePath(`/clients/${clientId}`);
   revalidatePath(`/clients/${clientId}/onboarding`);
-  revalidatePath(`/clients/${clientId}/brain`);
   revalidatePath("/demands");
 }
 

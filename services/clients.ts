@@ -4,7 +4,7 @@ import { isSchemaMissingError, schemaNotReadyError } from "@/lib/errors/database
 import { getOnboardingAnswers, parseOnboardingAnswers } from "@/services/onboarding";
 import { getClientOpportunityFlags } from "@/lib/clients/opportunities";
 import { getAuthUser } from "@/lib/auth/session";
-import type { Client, ClientListItem, ClientReference, CreativeBrain, OnboardingAnswers } from "@/types";
+import type { Client, ClientListItem, ClientReference, OnboardingAnswers } from "@/types";
 
 export type ClientVisualAssets = {
   clientId: string;
@@ -124,47 +124,24 @@ export const getClientReferences = cache(async (
   return data ?? [];
 });
 
-export const getLatestCreativeBrain = cache(async (
-  clientId: string
-): Promise<CreativeBrain | null> => {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("creative_brains")
-    .select("*")
-    .eq("client_id", clientId)
-    .order("version", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) return null;
-  return data as CreativeBrain | null;
-});
-
 export async function getDashboardStats(userId: string) {
   const supabase = await createClient();
 
   const { data } = await supabase
     .from("clients")
-    .select("id, status, creative_brains(id, status)")
+    .select("id, status")
     .eq("user_id", userId);
 
   const clientList = data ?? [];
   let totalClients = 0;
   let activeClients = 0;
   let onboardingClients = 0;
-  let creativeBrains = 0;
-  let approvedBrains = 0;
 
   for (const c of clientList) {
     totalClients++;
     if (c.status === "active") activeClients++;
     if (c.status === "onboarding") onboardingClients++;
-    const brains = c.creative_brains as { status: string }[] ?? [];
-    for (const b of brains) {
-      creativeBrains++;
-      if (b.status === "approved") approvedBrains++;
-    }
   }
 
-  return { totalClients, activeClients, onboardingClients, creativeBrains, approvedBrains };
+  return { totalClients, activeClients, onboardingClients };
 }

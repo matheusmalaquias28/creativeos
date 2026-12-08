@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Brain, ClipboardList, Layers, Wand2 } from "lucide-react";
+import { ArrowRight, ClipboardList, Layers, Users, Wand2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { homePathFor, parseRole } from "@/lib/auth/permissions";
 import { buttonVariants } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { BrandWordmark } from "@/components/layout/brand-mark";
 import { tones, type Tone } from "@/lib/design/tokens";
 import { cn } from "@/lib/utils";
 
-const features: { icon: typeof Brain; tone: Tone; label: string; desc: string }[] = [
+const features: { icon: typeof Users; tone: Tone; label: string; desc: string }[] = [
   {
     icon: ClipboardList,
     tone: "cyan",
@@ -17,10 +17,10 @@ const features: { icon: typeof Brain; tone: Tone; label: string; desc: string }[
     desc: "Briefings chegam do Make direto no kanban, com prazo, status e entrega no Drive.",
   },
   {
-    icon: Brain,
+    icon: Users,
     tone: "violet",
-    label: "Creative Brain",
-    desc: "Brand DNA de cada cliente gerado com IA e revisado pela equipe.",
+    label: "Clientes",
+    desc: "Onboarding com logo, identidade visual e referências de cada marca.",
   },
   {
     icon: Wand2,
@@ -75,7 +75,7 @@ export default async function HomePage() {
             de elite
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-muted-foreground">
-            Onboarding, Brand DNA, demandas e produção de artes em um workspace
+            Onboarding, identidade visual, demandas e produção de artes em um workspace
             calmo, organizado e feito para agências modernas.
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">

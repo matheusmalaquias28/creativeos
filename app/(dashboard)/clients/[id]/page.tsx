@@ -3,14 +3,12 @@ import { notFound } from "next/navigation";
 import {
   ArrowUpRight,
   BarChart3,
-  Brain,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
   ImageIcon,
   Layers,
-  Sparkles,
   TriangleAlert,
   Workflow,
 } from "lucide-react";
@@ -18,7 +16,6 @@ import { DashboardPage } from "@/components/layout/dashboard-page";
 import { SectionHeader } from "@/components/layout/section-header";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { WorkflowModuleCard } from "@/components/clients/workflow-module-card";
-import { GenerateBrainButton } from "@/components/creative-brain/generate-brain-button";
 import { getClientStatusConfig } from "@/components/clients/client-status-indicator";
 import { ArchiveClientButton } from "@/components/clients/archive-client-button";
 import { ReadinessChips } from "@/components/art-director/readiness-chips";
@@ -26,30 +23,17 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
 import { cn } from "@/lib/utils";
-import { layout, tones, type Tone } from "@/lib/design/tokens";
+import { layout, tones } from "@/lib/design/tokens";
 import { getAuthUser } from "@/lib/auth/session";
-import { getClientById, getLatestCreativeBrain } from "@/services/clients";
-import {
-  getOnboardingAnswers,
-  parseOnboardingAnswers,
-  isClientBriefingComplete,
-} from "@/services/onboarding";
+import { getClientById } from "@/services/clients";
+import { getOnboardingAnswers } from "@/services/onboarding";
 import { getClientVisualIdentity, isVisualIdentityReady } from "@/services/visual-identity";
 import { getClientArtReadiness, getReferenceAssets } from "@/services/reference-assets";
 import { ClientDemandsPanel } from "@/components/demands/client-demands-panel";
 import { getDemandsByClientId } from "@/services/demands";
-import type { BrandDna, CreativeBrainStatus } from "@/types";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-};
-
-const BRAIN_STATUS: Record<CreativeBrainStatus, { label: string; tone: Tone }> = {
-  generating: { label: "Gerando", tone: "blue" },
-  draft: { label: "Rascunho", tone: "amber" },
-  approved: { label: "Aprovado", tone: "green" },
-  archived: { label: "Arquivado", tone: "slate" },
-  failed: { label: "Falhou", tone: "red" },
 };
 
 export default async function ClientDetailPage({ params }: PageProps) {
@@ -60,21 +44,15 @@ export default async function ClientDetailPage({ params }: PageProps) {
   const client = await getClientById(id, user.id);
   if (!client) notFound();
 
-  const [references, creativeBrain, onboarding, demands, visualIdentity, briefingComplete, readiness] =
-    await Promise.all([
+  const [references, onboarding, demands, visualIdentity, readiness] = await Promise.all([
     getReferenceAssets(id),
-    getLatestCreativeBrain(id),
     getOnboardingAnswers(id),
     getDemandsByClientId(id),
     getClientVisualIdentity(id),
-    isClientBriefingComplete(id),
     getClientArtReadiness(id),
   ]);
 
-  const parsedOnboarding = parseOnboardingAnswers(onboarding);
   const onboardingDone = Boolean(onboarding?.completed_at) || isVisualIdentityReady(visualIdentity);
-  const brandDna = creativeBrain?.brand_dna as BrandDna | undefined;
-  const hasBrandDna = Boolean(brandDna);
   const totalDemands = demands.length;
   const totalArtes = demands.reduce(
     (acc, demand) => acc + demand.artes.length,
@@ -104,7 +82,6 @@ export default async function ClientDetailPage({ params }: PageProps) {
 
   const status = getClientStatusConfig(client.status);
   const statusTone = tones[status.tone];
-  const brainStatus = creativeBrain ? BRAIN_STATUS[creativeBrain.status] : null;
   const isReady = Boolean(readiness?.is_ready);
   const readyTone = isReady ? tones.green : tones.amber;
   const identitySummary = isVisualIdentityReady(visualIdentity)
@@ -114,9 +91,7 @@ export default async function ClientDetailPage({ params }: PageProps) {
   // Uma única ação principal (violeta) por tela: o próximo passo do fluxo.
   const primaryAction = !onboardingDone
     ? { href: `/clients/${id}/onboarding`, label: "Iniciar onboarding", icon: ClipboardList }
-    : hasBrandDna
-      ? { href: `/clients/${id}/creatives`, label: "Gerar prompt", icon: Sparkles }
-      : null;
+    : null;
   const PrimaryIcon = primaryAction?.icon;
 
   return (
@@ -131,12 +106,6 @@ export default async function ClientDetailPage({ params }: PageProps) {
             {status.label}
           </Badge>
           <span className="font-mono text-xs text-muted-foreground">/{client.slug}</span>
-          {creativeBrain && (
-            <Badge variant="violet">
-              <Brain />
-              Creative Brain v{creativeBrain.version}
-            </Badge>
-          )}
         </>
       }
       headerAction={
@@ -213,59 +182,6 @@ export default async function ClientDetailPage({ params }: PageProps) {
                 }
                 actionLabel="Gerenciar no cadastro"
                 href={`/clients/${id}/onboarding`}
-              />
-              <WorkflowModuleCard
-                title="Creative Brain"
-                description={
-                  <>
-                    {creativeBrain ? "Brand DNA estruturado do cliente" : "Brand DNA ainda não gerado"}
-                    {!briefingComplete && (
-                      <span className="mt-1 block text-xs">
-                        A extração de identidade habilita o Creative Brain; ela é opcional para gerar artes nas demandas.
-                      </span>
-                    )}
-                  </>
-                }
-                icon={Brain}
-                tone="violet"
-                status={brainStatus ?? undefined}
-                footer={
-                  <>
-                    <GenerateBrainButton
-                      clientId={id}
-                      disabled={!briefingComplete}
-                      size="sm"
-                      variant={primaryAction ? "outline" : "default"}
-                    />
-                    {creativeBrain && (
-                      <Link
-                        href={`/clients/${id}/brain`}
-                        className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-                      >
-                        Ver Brand DNA
-                        <ArrowUpRight className="size-3.5" />
-                      </Link>
-                    )}
-                  </>
-                }
-              />
-              <WorkflowModuleCard
-                title="Prompts"
-                description={
-                  hasBrandDna
-                    ? "Gerar prompt para Magnific Spaces"
-                    : "Requer Creative Brain"
-                }
-                icon={Sparkles}
-                tone="pink"
-                status={
-                  hasBrandDna
-                    ? { label: "Disponível", tone: "green" }
-                    : { label: "Bloqueado", tone: "slate" }
-                }
-                actionLabel="Gerar prompt"
-                href={hasBrandDna ? `/clients/${id}/creatives` : undefined}
-                disabled={!hasBrandDna}
               />
             </div>
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BarChart3, Brain, Sparkles, Users, Workflow } from "lucide-react";
+import { ArrowUpRight, BarChart3, UserCheck, Users, Workflow } from "lucide-react";
 import { DashboardPage } from "@/components/layout/dashboard-page";
 import { SectionHeader } from "@/components/layout/section-header";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -85,11 +85,11 @@ export default async function DashboardPageRoute() {
         <section className="space-y-4">
           <SectionHeader
             title="Carteira de clientes"
-            description="Onboarding e Creative Brains da agência"
+            description="Clientes ativos e em onboarding na agência"
             icon={Users}
             tone="orange"
           />
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <StatCard
               title="Total de clientes"
               value={stats.totalClients}
@@ -98,26 +98,18 @@ export default async function DashboardPageRoute() {
               className="stagger-1 animate-in-soft"
             />
             <StatCard
+              title="Ativos"
+              value={stats.activeClients}
+              icon={UserCheck}
+              tone="green"
+              className="stagger-2 animate-in-soft"
+            />
+            <StatCard
               title="Em onboarding"
               value={stats.onboardingClients}
               icon={Workflow}
               tone="blue"
-              className="stagger-2 animate-in-soft"
-            />
-            <StatCard
-              title="Creative Brains"
-              value={stats.creativeBrains}
-              icon={Brain}
-              tone="violet"
               className="stagger-3 animate-in-soft"
-            />
-            <StatCard
-              title="Aprovados"
-              value={stats.approvedBrains}
-              description="Brand DNA revisado"
-              icon={Sparkles}
-              tone="green"
-              className="stagger-4 animate-in-soft"
             />
           </div>
         </section>

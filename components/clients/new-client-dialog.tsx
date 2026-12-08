@@ -83,7 +83,7 @@ function NewClientDialogInner({
             </div>
             <DialogTitle>Novo cliente</DialogTitle>
             <DialogDescription>
-              Cadastre a marca para iniciar o onboarding e a geração do Brand DNA.
+              Cadastre a marca para iniciar o onboarding.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="pb-6">

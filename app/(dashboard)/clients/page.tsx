@@ -13,7 +13,7 @@ export default async function ClientsPage() {
   return (
     <DashboardPage
       title="Clientes"
-      description="Gerencie marcas, onboarding e Creative Brains"
+      description="Gerencie marcas, onboarding e referências"
       headerAction={<NewClientDialog />}
     >
       <ClientList clients={clients} />

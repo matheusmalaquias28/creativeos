@@ -82,7 +82,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Clientes",
         icon: Users,
         tone: "orange",
-        keywords: "marcas brand dna onboarding",
+        keywords: "marcas onboarding",
       },
       {
         href: "/assinaturas",

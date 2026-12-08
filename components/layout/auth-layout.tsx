@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Brain, ClipboardList, Wand2 } from "lucide-react";
+import { ClipboardList, Users, Wand2 } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { BrandWordmark, StormLogo } from "@/components/layout/brand-mark";
 import { tones } from "@/lib/design/tokens";
@@ -13,10 +13,10 @@ const highlights = [
     text: "Briefings do Make direto no kanban, com prazo e status sincronizados.",
   },
   {
-    icon: Brain,
+    icon: Users,
     tone: "violet" as const,
-    title: "Creative Brain",
-    text: "Brand DNA de cada cliente gerado por IA e revisado pela equipe.",
+    title: "Onboarding de marca",
+    text: "Logo, identidade visual e referências de cada cliente num só lugar.",
   },
   {
     icon: Wand2,
