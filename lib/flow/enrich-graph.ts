@@ -10,7 +10,31 @@ type CreativeProfileRow = {
   style_reference_urls: string[] | null;
   base_prompt?: string | null;
   palette?: string[] | null;
+  photo_urls?: string[] | null;
 };
+
+/**
+ * Grafo de cliente com fotos no cadastro mas sem o node "Fotos do cliente"
+ * (Space criado antes dele existir): o node aparece solto, abaixo do material
+ * do cliente, para o operador ligar onde quiser. Demandas novas já nascem com
+ * ele ligado pelo briefing (generator.ts).
+ */
+function withClientPhotosNode(graph: FlowGraph, profile: CreativeProfileRow | null): FlowGraph {
+  if (!profile?.photo_urls?.length) return graph;
+  if (graph.nodes.some((n) => n.type === "clienteFotos")) return graph;
+  const anchor =
+    graph.nodes.find((n) => n.type === "clienteReferencias") ??
+    graph.nodes.find((n) => n.type === "clienteLogo");
+  if (!anchor) return graph;
+  const clientId = "clientId" in anchor.data ? anchor.data.clientId : "";
+  const node: FlowNode = {
+    id: "fotos",
+    type: "clienteFotos",
+    data: { clientId },
+    position: { x: anchor.position.x, y: anchor.position.y + 340 },
+  };
+  return { ...graph, nodes: [...graph.nodes, node] };
+}
 
 /**
  * Troca as instruções antigas das categorias do acervo (ver
@@ -62,7 +86,10 @@ export function enrichFlowGraphWithProfile(
   rawGraph: FlowGraph,
   profile: CreativeProfileRow | null
 ): FlowGraph {
-  const graph: FlowGraph = { ...rawGraph, nodes: rawGraph.nodes.map((n) => upgradeStoryNode(upgradeReferenceInstructions(n))) };
+  const graph: FlowGraph = withClientPhotosNode(
+    { ...rawGraph, nodes: rawGraph.nodes.map((n) => upgradeStoryNode(upgradeReferenceInstructions(n))) },
+    profile
+  );
   if (!profile) return graph;
 
   const brandContent = [
@@ -98,6 +125,21 @@ export function enrichFlowGraphWithProfile(
             ...node.data,
             referenceUrls:
               fromProfile.length > 0 ? fromProfile.filter((url) => !removed.has(url)) : existing,
+          },
+        };
+      }
+      if (node.type === "clienteFotos") {
+        // Mesmo espelho das refs: o cadastro vence, menos o que o operador tirou.
+        const removed = new Set(node.data.removedUrls ?? []);
+        const fromProfile = profile.photo_urls ?? [];
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            photoUrls:
+              fromProfile.length > 0
+                ? fromProfile.filter((url) => !removed.has(url))
+                : node.data.photoUrls ?? [],
           },
         };
       }

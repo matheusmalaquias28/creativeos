@@ -51,6 +51,8 @@ function useListItems(id: string, data: ListaImagensData): ListItem[] {
     if (node.type === "referenciaImagem") push((node.data as ReferenciaImagemData).imageUrl, edge.source, false);
     else if (node.type === "clienteReferencias")
       (node.data as ClienteReferenciasData).referenceUrls?.forEach((u) => push(u, edge.source, false));
+    else if (node.type === "clienteFotos")
+      (node.data as { photoUrls?: string[] }).photoUrls?.forEach((u) => push(u, edge.source, false));
     else if (node.type === "clienteLogo")
       push((node.data as { logoUrl?: string | null }).logoUrl, edge.source, false);
   }

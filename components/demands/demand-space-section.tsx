@@ -85,6 +85,7 @@ export async function DemandSpaceSection({ demand }: { demand: Demand }) {
             clientProfile={{
               logoUrl: profile?.logo_url ?? null,
               referenceUrls: profile?.style_reference_urls ?? [],
+              photoUrls: profile?.photo_urls ?? [],
             }}
           />
         </div>

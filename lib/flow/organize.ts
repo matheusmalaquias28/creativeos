@@ -18,6 +18,7 @@ export function estimatedSize(node: FlowNode): NodeSize {
     case "clienteLogo":
       return { w: 160, h: 180 };
     case "clienteReferencias":
+    case "clienteFotos":
       return { w: 240, h: 300 };
     case "referenciaImagem":
       return { w: 160, h: 200 };
@@ -28,7 +29,7 @@ export function estimatedSize(node: FlowNode): NodeSize {
   }
 }
 
-const SHARED_TYPES = new Set(["clienteLogo", "clienteReferencias"]);
+const SHARED_TYPES = new Set(["clienteLogo", "clienteReferencias", "clienteFotos"]);
 
 /** Espaço reservado acima de cada faixa para o título da demanda. */
 export const BAND_HEADER = 72;

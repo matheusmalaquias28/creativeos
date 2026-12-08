@@ -3,6 +3,7 @@
 export type NodeType =
   | 'clienteLogo'
   | 'clienteReferencias'
+  | 'clienteFotos'
   | 'promptArte'
   | 'gerarImagem'
   | 'saidaArte'
@@ -26,6 +27,18 @@ export type ClienteReferenciasData = {
    * Refs do perfil que o operador tirou deste node — o enrich com o perfil não
    * as devolve (senão a ref apagada voltava a influenciar a geração).
    */
+  removedUrls?: string[];
+};
+
+/**
+ * Fotos reais do cliente (cadastro → `client_photos`). Entram na geração como
+ * Sujeito: a pessoa é mantida fiel. Nasce ligado só nas artes cujo briefing
+ * pede a foto do cliente (ver client-photo-brief.ts).
+ */
+export type ClienteFotosData = {
+  clientId: string;
+  photoUrls?: string[];
+  /** Fotos do cadastro que o operador tirou deste node — o enrich não as devolve. */
   removedUrls?: string[];
 };
 
@@ -154,6 +167,7 @@ export type ListaImagensData = {
 export type FlowNode =
   | { id: string; type: 'clienteLogo'; data: ClienteLogoData; position: { x: number; y: number } }
   | { id: string; type: 'clienteReferencias'; data: ClienteReferenciasData; position: { x: number; y: number } }
+  | { id: string; type: 'clienteFotos'; data: ClienteFotosData; position: { x: number; y: number } }
   | { id: string; type: 'promptArte'; data: PromptArteData; position: { x: number; y: number } }
   | { id: string; type: 'gerarImagem'; data: GerarImagemData; position: { x: number; y: number } }
   | { id: string; type: 'saidaArte'; data: SaidaArteData; position: { x: number; y: number } }

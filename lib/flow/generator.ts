@@ -2,6 +2,10 @@ import type { FlowGraph, FlowNode, FlowEdge } from './types';
 import type { CreativeDemand } from '@/types/demand';
 import { IMAGE_GEN_DEFAULTS } from '@/lib/ai/imagegen/defaults';
 import { STORY_PROMPT, STORY_QUALITY } from '@/lib/flow/story-defaults';
+import { artAsksForClientPhoto } from '@/lib/flow/client-photo-brief';
+
+/** Material fixo do cliente — fica na coluna da esquerda, fora das faixas de demanda. */
+const SHARED_NODE_TYPES = new Set(['clienteLogo', 'clienteReferencias', 'clienteFotos']);
 
 /**
  * Layout do Space: logo + referências do cliente ficam num bloco fixo acima
@@ -173,9 +177,9 @@ export function gerarFluxoDaDemanda(
 export function gerarSubfluxoDaDemanda(
   demanda: Pick<CreativeDemand, 'id' | 'client_id' | 'artes' | 'briefing'>,
   numArtes: number,
-  opts: { logoId: string; refsId: string; yOffset: number }
+  opts: { logoId: string; refsId: string; fotosId?: string | null; yOffset: number }
 ): FlowGraph {
-  const { logoId, refsId, yOffset } = opts;
+  const { logoId, refsId, fotosId, yOffset } = opts;
   const nodes: FlowNode[] = [];
   const edges: FlowEdge[] = [];
 
@@ -191,6 +195,10 @@ export function gerarSubfluxoDaDemanda(
 
     edges.push({ id: `e-logo-${arteId}`, source: logoId, target: arteId, targetHandle: 'logo' });
     edges.push({ id: `e-refs-${arteId}`, source: refsId, target: arteId, targetHandle: 'refs' });
+    // Fotos do cliente só nas artes cujo briefing pede a foto dele.
+    if (fotosId && artAsksForClientPhoto(demanda.artes[i])) {
+      edges.push({ id: `e-fotos-${arteId}`, source: fotosId, target: arteId, targetHandle: 'refs' });
+    }
   }
 
   const feedArteIds = Array.from({ length: numArtes }, (_, i) => `arte_${demanda.id}_${i}`);
@@ -215,7 +223,7 @@ export function gerarSubfluxoDaDemanda(
  */
 function maxContentY(graph: FlowGraph): number {
   return graph.nodes.reduce((max, n) => {
-    if (n.type === 'clienteLogo' || n.type === 'clienteReferencias') return max;
+    if (SHARED_NODE_TYPES.has(n.type)) return max;
     return Math.max(max, n.position.y);
   }, ARTE_ROW_Y - ROW_H);
 }
@@ -240,6 +248,7 @@ export function mergeDemandIntoClientGraph(
 
   let logoId = base.nodes.find((n) => n.type === 'clienteLogo')?.id;
   let refsId = base.nodes.find((n) => n.type === 'clienteReferencias')?.id;
+  let fotosId = base.nodes.find((n) => n.type === 'clienteFotos')?.id ?? null;
 
   const sharedNodes: FlowNode[] = [];
   if (!logoId) {
@@ -261,8 +270,18 @@ export function mergeDemandIntoClientGraph(
     });
   }
 
+  if (!fotosId && demanda.client_id) {
+    fotosId = 'fotos';
+    sharedNodes.push({
+      id: fotosId,
+      type: 'clienteFotos',
+      data: { clientId: demanda.client_id },
+      position: { x: 0, y: 440 },
+    });
+  }
+
   const yOffset = maxContentY(base) + ROW_H;
-  const subGraph = gerarSubfluxoDaDemanda(demanda, numArtes, { logoId, refsId, yOffset });
+  const subGraph = gerarSubfluxoDaDemanda(demanda, numArtes, { logoId, refsId, fotosId, yOffset });
 
   return {
     nodes: [...base.nodes, ...sharedNodes, ...subGraph.nodes],

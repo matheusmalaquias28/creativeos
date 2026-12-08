@@ -5,6 +5,8 @@ export type FlowCreativeProfile = {
   style_reference_urls: string[] | null;
   base_prompt: string | null;
   palette: string[] | null;
+  /** Fotos reais do cliente (cadastro). Vão no node "Fotos do cliente". */
+  photo_urls: string[];
 };
 
 /**
@@ -19,7 +21,7 @@ export async function loadFlowCreativeProfile(
   if (!clientId) return null;
 
   const supabase = createAdminClient();
-  const [{ data: profile }, { data: refRows }, { data: onboarding }] = await Promise.all([
+  const [{ data: profile }, { data: refRows }, { data: onboarding }, { data: photoRows }] = await Promise.all([
     supabase
       .from("client_creative_profile")
       .select("logo_url, style_reference_urls, identity_sample_urls, base_prompt, palette")
@@ -35,6 +37,11 @@ export async function loadFlowCreativeProfile(
       .select("answers")
       .eq("client_id", clientId)
       .maybeSingle(),
+    supabase
+      .from("client_photos")
+      .select("public_url")
+      .eq("client_id", clientId)
+      .order("sort_order", { ascending: true }),
   ]);
 
   const onboardingLogo =
@@ -52,12 +59,15 @@ export async function loadFlowCreativeProfile(
     ])
   );
 
-  if (!profile && referenceUrls.length === 0 && !onboardingLogo) return null;
+  const photoUrls = Array.from(new Set((photoRows ?? []).map((r) => r.public_url).filter(Boolean)));
+
+  if (!profile && referenceUrls.length === 0 && !onboardingLogo && photoUrls.length === 0) return null;
 
   return {
     logo_url: profile?.logo_url ?? onboardingLogo,
     style_reference_urls: referenceUrls,
     base_prompt: profile?.base_prompt?.trim() || null,
     palette: (profile?.palette as string[] | null) ?? null,
+    photo_urls: photoUrls,
   };
 }

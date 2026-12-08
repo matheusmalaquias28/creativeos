@@ -54,10 +54,13 @@ describe("organizeFlowGraph", () => {
   it("material do cliente fica à esquerda de todas as faixas", () => {
     const graph = organizeFlowGraph(twoDemands());
     const minDemandX = Math.min(
-      ...graph.nodes.filter((n) => n.type !== "clienteLogo" && n.type !== "clienteReferencias").map((n) => n.position.x)
+      ...graph.nodes
+        .filter((n) => n.type !== "clienteLogo" && n.type !== "clienteReferencias" && n.type !== "clienteFotos")
+        .map((n) => n.position.x)
     );
     expect(box(graph, "logo").x1).toBeLessThan(minDemandX);
     expect(box(graph, "refs").x1).toBeLessThan(minDemandX);
+    expect(box(graph, "fotos").x1).toBeLessThan(minDemandX);
   });
 
   it("molduras por demanda com título e sem se cruzarem", () => {

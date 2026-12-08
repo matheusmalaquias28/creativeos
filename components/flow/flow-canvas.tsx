@@ -38,6 +38,7 @@ import {
   Trash2,
   Scissors,
   LayoutGrid,
+  UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { removeDemandReferencesFromSpaceAction } from "@/actions/demand-references";
@@ -45,6 +46,7 @@ import { demandReferenceIdFromNodeId } from "@/lib/flow/sync-demand-references";
 import { createClient } from "@/lib/supabase/client";
 import { ClienteLogoNode } from "@/components/flow/nodes/cliente-logo-node";
 import { ClienteReferenciasNode } from "@/components/flow/nodes/cliente-referencias-node";
+import { ClienteFotosNode } from "@/components/flow/nodes/cliente-fotos-node";
 import { PromptArteNode } from "@/components/flow/nodes/prompt-arte-node";
 import { GerarImagemNode } from "@/components/flow/nodes/gerar-imagem-node";
 import { SaidaArteNode } from "@/components/flow/nodes/saida-arte-node";
@@ -81,6 +83,7 @@ import type { CreativeDemand } from "@/types/demand";
 const nodeTypes: NodeTypes = {
   clienteLogo: ClienteLogoNode,
   clienteReferencias: ClienteReferenciasNode,
+  clienteFotos: ClienteFotosNode,
   promptArte: PromptArteNode,
   gerarImagem: GerarImagemNode,
   saidaArte: SaidaArteNode,
@@ -170,6 +173,7 @@ const rfSizeOf: SizeOf = (n) => {
 const PALETTE_ITEMS = [
   { type: "clienteLogo", label: "Logo", icon: ImageIcon },
   { type: "clienteReferencias", label: "Refs", icon: Layers },
+  { type: "clienteFotos", label: "Fotos", icon: UserRound },
   { type: "arte", label: "Arte", icon: Sparkles },
   { type: "referenciaImagem", label: "Imagem", icon: ImageIcon },
   { type: "listaImagens", label: "Lista", icon: ListChecks },
@@ -187,6 +191,7 @@ function minimapNodeColor(type: string | undefined): string {
 type ClientProfile = {
   logoUrl?: string | null;
   referenceUrls?: string[];
+  photoUrls?: string[];
 };
 
 type InnerProps = {
@@ -747,6 +752,8 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
         ? { clientId: demanda.client_id ?? "", logoUrl: clientProfile?.logoUrl ?? null }
         : type === "clienteReferencias"
         ? { clientId: demanda.client_id ?? "", referenceUrls: clientProfile?.referenceUrls ?? [] }
+        : type === "clienteFotos"
+        ? { clientId: demanda.client_id ?? "", photoUrls: clientProfile?.photoUrls ?? [] }
         : type === "referenciaImagem"
         ? { imageUrl: null, label: "Imagem" }
         : type === "arte"
@@ -884,17 +891,18 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
 
     const logoId = currentNodes.find((n) => n.type === "clienteLogo")?.id ?? "logo";
     const refsId = currentNodes.find((n) => n.type === "clienteReferencias")?.id ?? "refs";
+    const fotosId = currentNodes.find((n) => n.type === "clienteFotos")?.id ?? null;
 
     // Piso em ARTE_ROW_Y - ROW_H: com só logo/refs sobrando, +ROW_H cai em
     // ARTE_ROW_Y — a linha de artes sempre abaixo do bloco logo/refs, nunca
     // por cima dele (ver mesma lógica em generator.ts:maxContentY).
     const maxY = keptNodes.reduce((max, n) => {
-      if (n.type === "clienteLogo" || n.type === "clienteReferencias") return max;
+      if (n.type === "clienteLogo" || n.type === "clienteReferencias" || n.type === "clienteFotos") return max;
       return Math.max(max, n.position.y);
     }, ARTE_ROW_Y - ROW_H);
     const yOffset = maxY + ROW_H;
 
-    const subGraph = gerarSubfluxoDaDemanda(demanda, numArtes, { logoId, refsId, yOffset });
+    const subGraph = gerarSubfluxoDaDemanda(demanda, numArtes, { logoId, refsId, fotosId, yOffset });
     const { nodes: newNodes, edges: newEdges } = graphToRF(subGraph);
 
     setNodes([...keptNodes, ...newNodes]);

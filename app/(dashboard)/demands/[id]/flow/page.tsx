@@ -73,6 +73,7 @@ export default async function DemandFlowPage({ params }: PageProps) {
           clientProfile={{
             logoUrl: profile?.logo_url ?? null,
             referenceUrls: profile?.style_reference_urls ?? [],
+            photoUrls: profile?.photo_urls ?? [],
           }}
         />
       </div>

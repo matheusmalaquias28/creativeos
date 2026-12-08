@@ -21,6 +21,22 @@ import type {
 
 /** Referências fixas do cliente: só identidade visual, nunca um layout a copiar. */
 const CLIENT_REF_ROLE = IDENTITY_ONLY("é uma referência visual do cliente");
+/** Fotos do cadastro: sempre a própria pessoa do cliente — fidelidade total. */
+export const CLIENT_PHOTO_ROLE =
+  "é uma foto real do cliente (a pessoa que deve aparecer na arte): reproduza ESTA pessoa com fidelidade total — rosto, traços, cabelo, tom de pele e proporções —, sem redesenhar nem trocar por outra pessoa. Se houver mais de uma foto, todas são da mesma pessoa: use-as juntas para acertar a semelhança";
+
+/** Fotos do cliente conectadas a um node: refs de Sujeito + `@(foto-cliente-N)`. */
+function addClientPhotos(
+  urls: string[] | undefined,
+  refs: FlowReferenceEntry[],
+  seen: Set<string>,
+  namedRefMap?: Map<string, NamedRef>
+): void {
+  (urls ?? []).forEach((url, i) => {
+    namedRefMap?.set(`foto-cliente-${i + 1}`, { url, skipAutoAdd: true });
+    addReference(refs, seen, url, CLIENT_PHOTO_ROLE, "subject");
+  });
+}
 
 export type FlowReferenceEntry = {
   url: string;
@@ -200,6 +216,8 @@ function collectListItems(
     else if (node.type === "clienteLogo") push(node.data.logoUrl);
     else if (node.type === "clienteReferencias")
       (node.data.referenceUrls ?? []).forEach(push);
+    else if (node.type === "clienteFotos")
+      (node.data.photoUrls ?? []).forEach(push);
   }
   return urls;
 }
@@ -267,6 +285,11 @@ function extractPipelineJob(
 
     if (node.type === "clienteLogo") {
       logoUrl = node.data.logoUrl ?? null;
+      continue;
+    }
+
+    if (node.type === "clienteFotos") {
+      addClientPhotos(node.data.photoUrls, refs, seen);
       continue;
     }
 
@@ -383,6 +406,10 @@ function extractArteJob(
         namedRefMap.set(`ref-cliente-${i + 1}`, { url, skipAutoAdd: true });
         addReference(refs, seen, url, CLIENT_REF_ROLE, "style");
       });
+      continue;
+    }
+    if (node.type === "clienteFotos") {
+      addClientPhotos(node.data.photoUrls, refs, seen, namedRefMap);
       continue;
     }
     if (node.type === "referenciaImagem") {

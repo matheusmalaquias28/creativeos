@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 export const FLOW_NODE_TONE = {
   clienteLogo: "blue",
   clienteReferencias: "violet",
+  clienteFotos: "green",
   promptArte: "amber",
   gerarImagem: "pink",
   saidaArte: "green",
