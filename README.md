@@ -105,7 +105,7 @@ As migrações 20261115100000_automatic_creative_demand_due_dates.sql, 202611151
 
 Com `CREATIVE_AUTO_GENERATION=true`, o código gera e o agente só revisa:
 
-1. O cron define data e status (regra acima) e pega até seis demandas por dia com cliente cadastrado.
+1. O cron define data e status (regra acima) e pega as demandas com cliente cadastrado, sem limite diário de gerações.
 2. O servidor gera as artes Feed pelo Space da demanda — o mesmo "Executar" do canvas, então tudo que entrou na geração fica visível no Space.
 3. Com as artes prontas, o OpenBot recebe o evento `creative_demand_review`: `arts[]` (`artIndex`, `imageUrl`, `promptText`, `headline`, `cta`, `redosLeft`), briefing, `demandUrl`, `spaceUrl` e as URLs `ackUrl`, `redoUrl`, `artStatusUrl` e `completeUrl` (já com demandId, deliveryId e token).
 4. O agente confirma na `ackUrl`, olha cada `imageUrl` e, para refazer uma arte, faz POST na `redoUrl` com `{ "artIndex": N, "adjustment": "..." }`. O ajuste vira a linha `Ajuste da revisão: ...` no prompt do node (visível no Space) e a resposta traz a nova imagem — ou 202, e o status sai em `artStatusUrl&artIndex=N`. No máximo 2 refações por arte (409 `redo_limit`).
