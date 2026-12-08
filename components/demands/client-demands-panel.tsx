@@ -10,6 +10,12 @@ import type { CreativeDemand } from "@/types/demand";
 
 /** Só demandas solicitadas nesse período podem ser abertas; as demais ficam como histórico. */
 const OPENABLE_DAYS = 10;
+/**
+ * No histórico, a linha vira link até esse limite. Abrir a página da demanda
+ * cria/funde o Space dela, então demandas muito antigas ficam só como registro.
+ */
+const HISTORY_LINK_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -35,7 +41,8 @@ export function ClientDemandsPanel({
 }) {
   if (demands.length === 0) return null;
 
-  const cutoff = Date.now() - OPENABLE_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = Date.now() - OPENABLE_DAYS * DAY_MS;
+  const historyLinkCutoff = Date.now() - HISTORY_LINK_DAYS * DAY_MS;
   const sorted = [...demands].sort(
     (a, b) => new Date(requestedAt(b)).getTime() - new Date(requestedAt(a)).getTime()
   );
@@ -98,19 +105,41 @@ export function ClientDemandsPanel({
           <p className="flex items-center gap-1.5 border-b border-border px-4 py-2.5 text-xs font-semibold text-muted-foreground">
             <Archive className="size-3.5" />
             Histórico · {older.length} demanda(s) com mais de {OPENABLE_DAYS} dias
+            <span className="font-normal">· abertura até {HISTORY_LINK_DAYS} dias</span>
           </p>
           <ul className="divide-y divide-border">
-            {older.map((demand) => (
-              <li
-                key={demand.id}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 text-[0.8125rem]"
-              >
-                <span className="min-w-0 truncate text-foreground">{getDemandCardTitle(demand)}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">
-                  {formatDate(requestedAt(demand))} · {artCount(demand)} arte(s)
-                </span>
-              </li>
-            ))}
+            {older.map((demand) => {
+              const content = (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-foreground">{getDemandCardTitle(demand)}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {formatDate(requestedAt(demand))} · {artCount(demand)} arte(s)
+                  </span>
+                </>
+              );
+              const linkable = new Date(requestedAt(demand)).getTime() >= historyLinkCutoff;
+
+              return (
+                <li key={demand.id} className="text-[0.8125rem]">
+                  {linkable ? (
+                    <Link
+                      href={`/demands/${demand.id}`}
+                      className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                      title="Abrir o painel da demanda"
+                    >
+                      {content}
+                      <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3 px-4 py-2.5">
+                      {content}
+                      {/* Mesmo espaço da seta, para as datas ficarem alinhadas. */}
+                      <span aria-hidden className="size-3.5 shrink-0" />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
