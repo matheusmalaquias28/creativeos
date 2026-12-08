@@ -4,6 +4,7 @@ import { enrichFlowGraphWithProfile } from "@/lib/flow/enrich-graph";
 import { loadFlowCreativeProfile } from "@/lib/flow/load-creative-profile";
 import { getClientFlowGraph, syncAndPersistDemandReferences } from "@/services/flow";
 import { extractNodeJob } from "@/lib/flow/node-job";
+import { withGeneratedListItems } from "@/lib/flow/materialize-generated-lists";
 import type { FlowGraph } from "@/lib/flow/types";
 
 export type QueueSpaceRunResult =
@@ -37,7 +38,10 @@ export async function queueSpaceRun(demandId: string): Promise<QueueSpaceRunResu
   // Sincroniza referências cadastradas na página da demanda antes de gerar —
   // sem isso, gerar via API logo após cadastrar uma referência rodaria contra
   // o grafo desatualizado.
-  const graph = await syncAndPersistDemandReferences(demand, savedGraph);
+  const graph = await withGeneratedListItems(
+    await syncAndPersistDemandReferences(demand, savedGraph),
+    demand.id
+  );
   const profile = await loadFlowCreativeProfile(demand.client_id ?? null);
   const enrichedGraph = enrichFlowGraphWithProfile(graph, profile);
   const briefing = (demand.briefing as { titulo?: string; tipo?: string }) ?? {};

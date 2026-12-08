@@ -88,8 +88,13 @@ export function ListaImagensNode({ id, data, selected }: Props) {
 
   function dropMaterialized(url: string) {
     patchSelf((d) => {
-      const { [url]: _drop, ...itemSources } = d.itemSources ?? {};
-      return { items: (d.items ?? []).filter((u) => u !== url), itemSources };
+      const { [url]: source, ...itemSources } = d.itemSources ?? {};
+      return {
+        items: (d.items ?? []).filter((u) => u !== url),
+        itemSources,
+        // Imagem gerada tirada à mão: a reconciliação com a origem não a devolve.
+        ...(source ? { removedItems: [...(d.removedItems ?? []).filter((u) => u !== url), url] } : {}),
+      };
     });
   }
 
@@ -174,7 +179,7 @@ export function ListaImagensNode({ id, data, selected }: Props) {
   }
 
   function clearAll() {
-    patchSelf(() => ({ items: [], itemSources: {} }));
+    patchSelf(() => ({ items: [], itemSources: {}, removedItems: [] }));
     setEdges((es) => es.filter((e) => e.target !== id));
   }
 

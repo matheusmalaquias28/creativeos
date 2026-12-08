@@ -68,6 +68,11 @@ import { tones } from "@/lib/design/tokens";
 import { cn } from "@/lib/utils";
 import { ARTE_ROW_Y, gerarFluxoDaDemanda, gerarSubfluxoDaDemanda, ROW_H } from "@/lib/flow/generator";
 import { IMAGE_GEN_DEFAULTS } from "@/lib/ai/imagegen/defaults";
+import {
+  replaceSourceItems,
+  syncGeneratedListItems,
+  type GeneratedStacks,
+} from "@/lib/flow/list-generated-items";
 import type { FlowGraph, FlowNode, ListaImagensData, SaidaArteData } from "@/lib/flow/types";
 import type { CreativeDemand } from "@/types/demand";
 
@@ -331,20 +336,6 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
     return d.resultUrl ? [d.resultUrl] : [];
   }, []);
 
-  /** Substitui na lista os itens vindos de `sourceId` por `urls`. */
-  const withSourceItems = useCallback(
-    (list: Node, sourceId: string, urls: string[]): Node => {
-      const d = list.data as ListaImagensData;
-      const sources = d.itemSources ?? {};
-      const kept = (d.items ?? []).filter((u) => sources[u] !== sourceId && !urls.includes(u));
-      const itemSources: Record<string, string> = {};
-      for (const u of kept) if (sources[u]) itemSources[u] = sources[u];
-      for (const u of urls) itemSources[u] = sourceId;
-      return { ...list, data: { ...d, items: [...kept, ...urls], itemSources } };
-    },
-    []
-  );
-
   /** Edges removidas que chegavam numa lista: tira os itens daquela origem. */
   const purgeListItems = useCallback(
     (removed: { source: string; target: string }[]) => {
@@ -353,12 +344,39 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
         ns.map((n) => {
           if (n.type !== "listaImagens") return n;
           const gone = removed.filter((e) => e.target === n.id).map((e) => e.source);
-          return gone.reduce((acc, src) => withSourceItems(acc, src, []), n);
+          if (gone.length === 0) return n;
+          const data = gone.reduce(
+            (acc, src) => replaceSourceItems(acc, src, []),
+            n.data as ListaImagensData
+          );
+          return { ...n, data };
         })
       );
     },
-    [setNodes, withSourceItems]
+    [setNodes]
   );
+
+  /** Pilhas geradas conhecidas agora no canvas (só nodes que já têm imagem). */
+  const stacksOf = useCallback(
+    (ns: Node[]): GeneratedStacks => {
+      const stacks: GeneratedStacks = new Map();
+      for (const n of ns) {
+        const stack = generatedStackOf(n);
+        if (stack.length > 0) stacks.set(n.id, stack);
+      }
+      return stacks;
+    },
+    [generatedStackOf]
+  );
+
+  // Lista ligada a um node que já gerou = itens dele na lista, SEMPRE: ao
+  // conectar, ao terminar a geração e ao abrir a página (artes que terminaram
+  // com o canvas fechado — antes a lista ficava vazia até religar a conexão).
+  useEffect(() => {
+    if (!syncGeneratedListItems(nodes, edges, stacksOf(nodes)).changed) return;
+    setNodes((ns) => syncGeneratedListItems(ns, getEdges(), stacksOf(ns)).nodes);
+    scheduleAutoSave();
+  }, [nodes, edges, stacksOf, setNodes, getEdges, scheduleAutoSave]);
 
   const handleEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
@@ -374,26 +392,16 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
 
   const handleConnect = useCallback(
     (connection: Connection) => {
+      // Os itens de um node que já gerou entram pelo efeito de reconciliação.
       setEdges((eds) => addEdge({ ...connection, ...EDGE_DEFAULTS }, eds));
-      // Ligou numa lista um node que já gerou imagens: os itens entram na hora.
-      const stack = generatedStackOf(getNodes().find((n) => n.id === connection.source));
-      if (stack.length > 0) {
-        setNodes((ns) =>
-          ns.map((n) =>
-            n.id === connection.target && n.type === "listaImagens"
-              ? withSourceItems(n, connection.source, stack)
-              : n
-          )
-        );
-      }
       scheduleAutoSave();
     },
-    [setEdges, setNodes, getNodes, scheduleAutoSave, generatedStackOf, withSourceItems]
+    [setEdges, scheduleAutoSave]
   );
 
-  // Depois que um node termina de gerar: troca os itens dele nas listas
-  // conectadas pela pilha nova e, se gerou várias imagens sem lista a jusante,
-  // cria uma lista automaticamente com elas.
+  // Depois que um node termina de gerar: se gerou várias imagens sem lista a
+  // jusante, cria uma lista automaticamente com elas. (Listas já ligadas são
+  // atualizadas pelo efeito de reconciliação.)
   const syncListsAfterGeneration = useCallback(
     (finishedNodeId: string) => {
       const curNodes = getNodes();
@@ -402,41 +410,34 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
       const stack = generatedStackOf(finished);
       if (!finished || stack.length === 0) return;
 
-      const listTargets = new Set(
-        curEdges
-          .filter((e) => e.source === finishedNodeId)
-          .map((e) => e.target)
-          .filter((t) => curNodes.find((x) => x.id === t)?.type === "listaImagens")
+      const hasListTarget = curEdges.some(
+        (e) =>
+          e.source === finishedNodeId &&
+          curNodes.find((x) => x.id === e.target)?.type === "listaImagens"
       );
 
-      const updated = curNodes.map((n) =>
-        listTargets.has(n.id) ? withSourceItems(n, finishedNodeId, stack) : n
-      );
+      if (stack.length <= 1 || hasListTarget) return;
 
-      if (stack.length > 1 && listTargets.size === 0) {
-        const listId = `listaImagens-${Date.now()}`;
-        const listNode: Node = {
-          id: listId,
-          type: "listaImagens",
-          position: { x: finished.position.x + 360, y: finished.position.y },
-          data: {
-            label: "Geradas",
-            mode: "list",
-            items: stack,
-            itemSources: Object.fromEntries(stack.map((u) => [u, finishedNodeId])),
-          } satisfies ListaImagensData,
-        };
-        setNodes([...updated, listNode]);
-        setEdges((es) => [
-          ...es,
-          { id: `e-${finishedNodeId}-${listId}`, source: finishedNodeId, target: listId, ...EDGE_DEFAULTS },
-        ]);
-      } else {
-        setNodes(updated);
-      }
+      const listId = `listaImagens-${Date.now()}`;
+      const listNode: Node = {
+        id: listId,
+        type: "listaImagens",
+        position: { x: finished.position.x + 360, y: finished.position.y },
+        data: {
+          label: "Geradas",
+          mode: "list",
+          items: stack,
+          itemSources: Object.fromEntries(stack.map((u) => [u, finishedNodeId])),
+        } satisfies ListaImagensData,
+      };
+      setNodes((ns) => [...ns, listNode]);
+      setEdges((es) => [
+        ...es,
+        { id: `e-${finishedNodeId}-${listId}`, source: finishedNodeId, target: listId, ...EDGE_DEFAULTS },
+      ]);
       scheduleAutoSave();
     },
-    [getNodes, getEdges, setNodes, setEdges, scheduleAutoSave, generatedStackOf, withSourceItems]
+    [getNodes, getEdges, setNodes, setEdges, scheduleAutoSave, generatedStackOf]
   );
 
   // ─── Hidrata resultados já existentes ao montar ───────────────────────
@@ -596,11 +597,12 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
             if (stack.length > 0) {
               const current = (versions ?? []).find((v) => v.is_current);
               const resultUrl = (current?.result_url as string | undefined) ?? stack[stack.length - 1].url;
-              let finishedNodeId: string | null = null;
+              // Lido fora do updater: o React pode adiar o updater para o
+              // próximo render, e aí o id nunca era capturado a tempo.
+              const finishedNodeId = getNodes().find(isJobNode)?.id ?? null;
               setNodes((ns) =>
                 ns.map((n) => {
                   if (!isJobNode(n)) return n;
-                  finishedNodeId = n.id;
                   return {
                     ...n,
                     data: {
@@ -613,11 +615,8 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
                   };
                 })
               );
-              // Materializa listas conectadas + auto-cria lista se gerou várias.
-              if (finishedNodeId) {
-                const nodeId = finishedNodeId;
-                setTimeout(() => syncListsAfterGeneration(nodeId), 60);
-              }
+              // Auto-cria lista se gerou várias (listas ligadas: efeito de reconciliação).
+              if (finishedNodeId) setTimeout(() => syncListsAfterGeneration(finishedNodeId), 60);
             }
           }
         }
@@ -627,7 +626,7 @@ function FlowCanvasInner({ demanda, numArtes, initialGraph, clientProfile }: Inn
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [demanda.id, demanda.client_id, setNodes, syncListsAfterGeneration]);
+  }, [demanda.id, demanda.client_id, setNodes, getNodes, syncListsAfterGeneration]);
 
   // ─── Connections ──────────────────────────────────────────────────────
 

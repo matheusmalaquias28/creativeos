@@ -3,6 +3,7 @@ import { extractFlowJobParams, type FlowJobParams } from "@/lib/flow/extract-flo
 import { enrichFlowGraphWithProfile } from "@/lib/flow/enrich-graph";
 import { loadFlowCreativeProfile } from "@/lib/flow/load-creative-profile";
 import { getClientFlowGraph, syncAndPersistDemandReferences } from "@/services/flow";
+import { withGeneratedListItems } from "@/lib/flow/materialize-generated-lists";
 import type { FlowGraph } from "@/lib/flow/types";
 
 export type NodeJobResult =
@@ -34,7 +35,10 @@ export async function extractNodeJob(demandId: string, artIndex: number): Promis
 
   // Sincroniza referências cadastradas na página da demanda antes de gerar —
   // ver run/route.ts para o motivo.
-  const graph = await syncAndPersistDemandReferences(demand, savedGraph);
+  const graph = await withGeneratedListItems(
+    await syncAndPersistDemandReferences(demand, savedGraph),
+    demand.id
+  );
 
   const profile = await loadFlowCreativeProfile(demand.client_id ?? null);
   const enrichedGraph = enrichFlowGraphWithProfile(graph, profile);

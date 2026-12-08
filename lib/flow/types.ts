@@ -142,6 +142,11 @@ export type ListaImagensData = {
   items?: string[];
   /** De qual node veio cada item materializado (url → nodeId). */
   itemSources?: Record<string, string>;
+  /**
+   * Imagens geradas que o operador tirou da lista à mão — a reconciliação com a
+   * pilha da origem (list-generated-items.ts) não as devolve.
+   */
+  removedItems?: string[];
 };
 
 // ─── Discriminated union node ─────────────────────────────────────────────
