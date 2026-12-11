@@ -1,5 +1,5 @@
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { isClosedStatus, isDoneStatus } from "@/types/demand";
+import { isClosedStatus, isDoneStatus, isInternalDemandStatus } from "@/types/demand";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -90,6 +90,28 @@ export function parseWarEventDueDate(payload: unknown): string | null | undefine
 }
 
 /**
+ * Status que chega do WAR para uma demanda de arte que pode estar num status
+ * interno do Storm (ex.: "Revisar Artes da IA"). O WAR não conhece o status
+ * interno e reenvia o dele em comentários, datas e reenvios da demanda: se ele
+ * não mudou (é o `war_status` guardado), o status interno fica. Se mudou, o
+ * status do WAR vale e o interno sai.
+ * Devolve `keep: true` quando o status interno deve ser mantido.
+ */
+export function resolveIncomingWarStatus(params: {
+  currentStatus: string | null | undefined;
+  currentWarStatus: string | null | undefined;
+  incoming: string;
+}): { keep: true; warStatus: string } | { keep: false } {
+  const { currentStatus, currentWarStatus, incoming } = params;
+  if (!isInternalDemandStatus(currentStatus)) return { keep: false };
+  if (isClosedStatus(incoming)) return { keep: false };
+  const known = currentWarStatus?.trim();
+  // Sem status do WAR guardado, o primeiro que chega passa a ser o conhecido.
+  if (!known || known === incoming) return { keep: true, warStatus: incoming };
+  return { keep: false };
+}
+
+/**
  * Aplica só o status (e o arquivamento de concluída) e/ou a data de entrega na
  * demanda de arte ou de vídeo com esse `external_id` — nunca toca
  * briefing/artes/raw_payload, nem cria demanda nova. Não notifica o WAR de
@@ -100,13 +122,14 @@ export async function applyWarStatusEvent(
   evt: { externalId: string; status: string | null; dueDate?: string | null }
 ): Promise<{ table: "creative_demands" | "video_demands"; id: string } | null> {
   const now = new Date().toISOString();
-  const update: {
+  type Update = {
     updated_at: string;
     status?: string;
     is_archived?: boolean;
     completed_at?: string;
     due_date?: string | null;
-  } = { updated_at: now };
+  };
+  const update: Update = { updated_at: now };
   if (evt.status) {
     const done = isDoneStatus(evt.status);
     const closed = isClosedStatus(evt.status);
@@ -116,15 +139,43 @@ export async function applyWarStatusEvent(
   }
   if (evt.dueDate !== undefined) update.due_date = evt.dueDate;
 
-  for (const table of ["creative_demands", "video_demands"] as const) {
-    const { data, error } = await supabase
-      .from(table)
-      .update(update)
-      .eq("external_id", evt.externalId)
-      .select("id")
-      .maybeSingle();
+  // Demanda de arte num status interno do Storm: o mesmo status do WAR não a
+  // tira de lá (ver resolveIncomingWarStatus).
+  const { data: art, error: artError } = await supabase
+    .from("creative_demands")
+    .select("id, status, war_status")
+    .eq("external_id", evt.externalId)
+    .maybeSingle();
+  if (artError) throw new Error(artError.message);
+  if (art) {
+    const artUpdate: Update & { war_status?: string | null } = { ...update };
+    if (evt.status) {
+      const resolved = resolveIncomingWarStatus({
+        currentStatus: art.status,
+        currentWarStatus: art.war_status,
+        incoming: evt.status,
+      });
+      if (resolved.keep) {
+        delete artUpdate.status;
+        delete artUpdate.is_archived;
+        delete artUpdate.completed_at;
+        artUpdate.war_status = resolved.warStatus;
+      } else {
+        artUpdate.war_status = null;
+      }
+    }
+    const { error } = await supabase.from("creative_demands").update(artUpdate).eq("id", art.id);
     if (error) throw new Error(error.message);
-    if (data) return { table, id: data.id };
+    return { table: "creative_demands", id: art.id };
   }
+
+  const { data, error } = await supabase
+    .from("video_demands")
+    .update(update)
+    .eq("external_id", evt.externalId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (data) return { table: "video_demands", id: data.id };
   return null;
 }

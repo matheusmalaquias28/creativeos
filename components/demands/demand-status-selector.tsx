@@ -18,12 +18,21 @@ import {
   FileCheck,
   ListChecks,
   RotateCcw,
+  Sparkles,
   UserCheck,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { updateDemandStatusAction } from "@/actions/demands";
-import { DEMAND_STATUSES, DEMAND_INITIAL_STATUS, isDoneStatus } from "@/types/demand";
+import {
+  DEMAND_AI_REVIEW_STATUS,
+  DEMAND_STATUSES,
+  DEMAND_INITIAL_STATUS,
+  DEMAND_WORKING_STATUS,
+  INTERNAL_DEMAND_STATUSES,
+  isDoneStatus,
+  isInternalDemandStatus,
+} from "@/types/demand";
 import { tones, type Tone } from "@/lib/design/tokens";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +53,11 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     label: "Fazendo",
     icon: Clock,
     tone: "blue",
+  },
+  [DEMAND_AI_REVIEW_STATUS]: {
+    label: "Revisar Artes da IA",
+    icon: Sparkles,
+    tone: "violet",
   },
   "Aprovação de Copy": {
     label: "Aprovação de Copy",
@@ -144,13 +158,20 @@ export function DemandStatusSelector({
   const config = statusConfig(selected);
   const Icon = config.icon;
 
-  // Lista do menu: status aceitos pela demanda (do WAR) ou o vocabulário padrão.
-  // Garante que o status atual apareça mesmo se for custom/fora da lista.
+  // Lista do menu: status aceitos pela demanda (do WAR) ou o vocabulário padrão,
+  // mais os status internos do Storm (logo depois de "Fazendo"). Garante que o
+  // status atual apareça mesmo se for custom/fora da lista.
   const menuStatuses = (() => {
-    const base =
+    const war = (
       allowedStatuses && allowedStatuses.length > 0
         ? allowedStatuses
-        : [...DEMAND_STATUSES];
+        : [...DEMAND_STATUSES]
+    ).filter((s) => !isInternalDemandStatus(s));
+    const at = war.indexOf(DEMAND_WORKING_STATUS);
+    const base =
+      at >= 0
+        ? [...war.slice(0, at + 1), ...INTERNAL_DEMAND_STATUSES, ...war.slice(at + 1)]
+        : [...war, ...INTERNAL_DEMAND_STATUSES];
     return base.includes(selected) ? base : [selected, ...base];
   })();
 
@@ -219,6 +240,14 @@ export function DemandStatusSelector({
                   >
                     <SIcon className={cn("size-3.5", tones[c.tone].text)} />
                     {c.label}
+                    {isInternalDemandStatus(status) ? (
+                      <span
+                        className="ml-auto text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground"
+                        title="Status interno: só aparece no Storm e não é enviado ao WAR"
+                      >
+                        interno
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}

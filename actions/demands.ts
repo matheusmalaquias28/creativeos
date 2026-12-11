@@ -7,6 +7,7 @@ import { linkUnmatchedDemandsByExternalName } from "@/lib/demands/link-unmatched
 import {
   notifyWarDueDateChange,
   notifyWarStatusChange,
+  warVisibleStatus,
 } from "@/lib/demands/war-status-callback";
 import { externalClientIdFromPayload } from "@/lib/demands/parse-make-payload";
 import { autoRouteCarouselDemand } from "@/lib/carousel-studio/auto-trigger";
@@ -17,6 +18,7 @@ import {
   DEMAND_WORKING_STATUS,
   isClosedStatus,
   isDoneStatus,
+  isInternalDemandStatus,
   type DemandArte,
 } from "@/types/demand";
 
@@ -78,7 +80,7 @@ export async function updateDemandStatusAction(
 
   const { data: current } = await supabase
     .from("creative_demands")
-    .select("started_at, external_id, raw_payload")
+    .select("started_at, external_id, raw_payload, status, war_status")
     .eq("id", demandId)
     .single();
 
@@ -91,6 +93,14 @@ export async function updateDemandStatusAction(
     status,
     updated_at: now.toISOString(),
   };
+
+  // Status interno do Storm: guarda o status que o WAR conhece (ele não recebe
+  // o interno). Ao sair do interno, o novo status vai ao WAR e o campo zera.
+  if (isInternalDemandStatus(status)) {
+    update.war_status = warVisibleStatus(current?.status, current?.war_status);
+  } else {
+    update.war_status = null;
+  }
 
   if (isStarting) {
     update.started_at = now.toISOString();
@@ -182,7 +192,7 @@ export async function updateDemandDueDateAction(
       updated_at: new Date().toISOString(),
     })
     .eq("id", demandId)
-    .select("id, external_id, status, raw_payload")
+    .select("id, external_id, status, war_status, raw_payload")
     .maybeSingle();
 
   if (error) return { error: error.message };
@@ -191,7 +201,8 @@ export async function updateDemandDueDateAction(
   await notifyWarDueDateChange({
     externalId: data.external_id,
     dueDate: normalized,
-    status: data.status,
+    // Em status interno do Storm, o WAR recebe o último status que ele conhece.
+    status: warVisibleStatus(data.status, data.war_status),
     rawPayload: data.raw_payload,
   });
 

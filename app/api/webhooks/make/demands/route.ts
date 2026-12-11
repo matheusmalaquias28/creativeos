@@ -17,6 +17,7 @@ import { isVideoDemandPayload } from "@/lib/video-demands/parse-payload";
 import { ingestVideoDemand } from "@/lib/video-demands/ingest";
 import {
   applyWarStatusEvent,
+  resolveIncomingWarStatus,
   isWarDemandRemovalEvent,
   parseWarDemandEvent,
   parseWarEventDueDate,
@@ -257,8 +258,25 @@ export async function POST(request: Request) {
     );
   }
 
-  const status = normalizeStatus(parsed.status);
   const dueDate = parseDueDate(parsed.dueDate);
+
+  // Reenvio de uma demanda que está num status interno do Storm ("Revisar
+  // Artes da IA"): se o status do WAR não mudou, o interno fica.
+  const incomingStatus = normalizeStatus(parsed.status);
+  const { data: existing } = await supabase
+    .from("creative_demands")
+    .select("status, war_status")
+    .eq("external_id", parsed.externalId)
+    .maybeSingle();
+  const resolved = existing
+    ? resolveIncomingWarStatus({
+        currentStatus: existing.status,
+        currentWarStatus: existing.war_status,
+        incoming: incomingStatus,
+      })
+    : { keep: false as const };
+  const status = resolved.keep ? (existing?.status ?? incomingStatus) : incomingStatus;
+  const warStatus = resolved.keep ? resolved.warStatus : null;
   const row: CreativeDemandInsert = {
     external_id: parsed.externalId,
     client_id: matchedClient?.id ?? null,
@@ -272,6 +290,7 @@ export async function POST(request: Request) {
     briefing: parsed.briefing,
     artes: parsed.artes,
     status,
+    war_status: warStatus,
     // Já chega concluída: sai do kanban (mesmo efeito de concluir por aqui).
     ...(isDoneStatus(status) ? { is_archived: true } : {}),
     // Data vazia no reenvio do WAR não apaga a data definida no CreativeOS:

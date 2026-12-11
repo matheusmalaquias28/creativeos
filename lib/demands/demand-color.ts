@@ -19,6 +19,7 @@ const STATUS_COLOR: Record<string, DemandColorState> = {
   "Falta material do cliente": "amber",
   "Em Fila": "cyan",
   Fazendo: "blue",
+  "Revisar Artes da IA": "purple", // interno do Storm
   "Aprovação de Copy": "purple",
   "Aprovação do Gestor": "purple",
   Ajuste: "purple",

@@ -9,6 +9,7 @@
  */
 
 import { dueDateToWarDate } from "@/lib/demands/due-date";
+import { isInternalDemandStatus } from "@/types/demand";
 
 const CALLBACK_TIMEOUT_MS = 8000;
 const DEFAULT_HEADER = "x-api-key";
@@ -107,7 +108,22 @@ async function postToWar(rawPayload: unknown, body: Record<string, unknown>): Pr
   }
 }
 
-/** Notifica o WAR sobre a mudança de status. */
+/**
+ * Status que o WAR conhece para a demanda: o próprio `status`, ou — quando ele
+ * é um status interno do Storm — o último status enviado ao WAR (`war_status`).
+ */
+export function warVisibleStatus(
+  status: string | null | undefined,
+  warStatus: string | null | undefined
+): string | null {
+  if (isInternalDemandStatus(status)) return warStatus?.trim() || null;
+  return status ?? null;
+}
+
+/**
+ * Notifica o WAR sobre a mudança de status. Status internos do Storm (ex.:
+ * "Revisar Artes da IA") não saem daqui: o WAR fica com o status anterior.
+ */
 export async function notifyWarStatusChange(params: {
   externalId: string | null | undefined;
   status: string;
@@ -115,7 +131,7 @@ export async function notifyWarStatusChange(params: {
   updatedBy?: string;
 }): Promise<void> {
   const { externalId, status, rawPayload, updatedBy = "CreativeOS" } = params;
-  if (!externalId) return;
+  if (!externalId || isInternalDemandStatus(status)) return;
   await postToWar(rawPayload, { id: externalId, status, updatedBy });
 }
 
@@ -132,8 +148,11 @@ export async function notifyWarDueDateChange(params: {
   rawPayload: unknown;
   updatedBy?: string;
 }): Promise<void> {
-  const { externalId, dueDate, status, rawPayload, updatedBy = "CreativeOS" } = params;
+  const { externalId, dueDate, rawPayload, updatedBy = "CreativeOS" } = params;
   if (!externalId) return;
+  // Nunca manda um status interno do Storm; quem chama passa o status do WAR
+  // (`warVisibleStatus`) quando a demanda está num status interno.
+  const status = isInternalDemandStatus(params.status) ? null : params.status;
   await postToWar(rawPayload, {
     id: externalId,
     ...(status ? { status } : {}),

@@ -8,6 +8,9 @@ export type AgentDemand = {
   id: string;
   client_id: string | null;
   flow_graph: unknown;
+  /** Status operacional da demanda (vocabulário do WAR ou status interno do Storm). */
+  status: string | null;
+  war_status: string | null;
   art_auto_generation_status: string;
   art_auto_generation_task: string | null;
   art_auto_generation_redos: Record<string, number>;
@@ -60,7 +63,7 @@ export async function authorizeAgentRequest(
   const { data } = await createAdminClient()
     .from("creative_demands")
     .select(
-      "id, client_id, flow_graph, is_archived, art_auto_generation_status, art_auto_generation_task, art_auto_generation_delivery_id, art_auto_generation_acked_at, art_auto_generation_redos"
+      "id, client_id, flow_graph, status, war_status, is_archived, art_auto_generation_status, art_auto_generation_task, art_auto_generation_delivery_id, art_auto_generation_acked_at, art_auto_generation_redos"
     )
     .eq("id", demandId)
     .maybeSingle();
@@ -83,6 +86,8 @@ export async function authorizeAgentRequest(
         id: data.id,
         client_id: data.client_id,
         flow_graph: data.flow_graph,
+        status: data.status,
+        war_status: data.war_status,
         art_auto_generation_status: data.art_auto_generation_status,
         art_auto_generation_task: data.art_auto_generation_task,
         art_auto_generation_redos: (data.art_auto_generation_redos ?? {}) as Record<string, number>,

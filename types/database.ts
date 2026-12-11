@@ -293,6 +293,7 @@ export type Database = {
           briefing: Json;
           artes: Json;
           status: string | null;
+          war_status: string | null;
           is_archived: boolean;
           is_new: boolean;
           started_at: string | null;
@@ -343,6 +344,7 @@ export type Database = {
           briefing?: Json;
           artes?: Json;
           status?: string | null;
+          war_status?: string | null;
           is_archived?: boolean;
           is_new?: boolean;
           started_at?: string | null;
@@ -391,6 +393,7 @@ export type Database = {
           briefing: Json;
           artes: Json;
           status: string | null;
+          war_status?: string | null;
           is_archived: boolean;
           is_new: boolean;
           started_at: string | null;

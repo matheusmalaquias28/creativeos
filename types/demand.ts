@@ -61,6 +61,41 @@ export const DEMAND_WORKING_STATUS: DemandStatus = "Fazendo";
 export const DEMAND_DONE_STATUS: DemandStatus = "Concluído";
 
 /**
+ * Status interno do Storm: o agente de IA fez e revisou as artes e elas
+ * esperam a revisão humana. Só existe no Storm — nunca vai para o WAR.
+ */
+export const DEMAND_AI_REVIEW_STATUS = "Revisar Artes da IA";
+
+/**
+ * Status que só existem no Storm. Mudar para um deles não chama o callback do
+ * WAR; o WAR continua vendo o último status que recebeu (`war_status`).
+ */
+export const INTERNAL_DEMAND_STATUSES = [DEMAND_AI_REVIEW_STATUS] as const;
+
+/** True para status internos do Storm (não sincronizados com o WAR). */
+export function isInternalDemandStatus(status: string | null | undefined): boolean {
+  return status != null && (INTERNAL_DEMAND_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * Status em que a demanda já passou da revisão das artes: o fim da revisão do
+ * agente não puxa a demanda de volta para "Revisar Artes da IA".
+ */
+const PAST_AI_REVIEW_STATUSES = new Set<string>([
+  "Aprovação de Copy",
+  "Aprovação do Gestor",
+  "Aprovação do Cliente",
+  "Aprovado",
+]);
+
+/** True quando o fim da revisão do agente deve mover a demanda para o status interno. */
+export function shouldMoveToAiReview(status: string | null | undefined): boolean {
+  if (isInternalDemandStatus(status)) return false;
+  if (isClosedStatus(status)) return false;
+  return !(status != null && PAST_AI_REVIEW_STATUSES.has(status));
+}
+
+/**
  * Status considerados "fechados" para fins de cor/agrupamento e analytics.
  * Inclui os valores legados ("Concluída"/"Cancelada") de demandas criadas antes
  * da adoção do vocabulário do WAR.
@@ -95,6 +130,8 @@ export type CreativeDemand = {
   briefing: DemandBriefing;
   artes: DemandArte[];
   status: string | null;
+  /** Último status enviado ao WAR enquanto `status` é um status interno do Storm. */
+  war_status?: string | null;
   is_archived: boolean;
   is_new: boolean;
   started_at: string | null;

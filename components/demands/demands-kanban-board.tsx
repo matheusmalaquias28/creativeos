@@ -23,6 +23,7 @@ import { DemandDueDatePicker } from "@/components/demands/demand-due-date-picker
 import {
   DEMAND_STATUSES,
   DEMAND_INITIAL_STATUS,
+  DEMAND_AI_REVIEW_STATUS,
   DEMAND_QUEUE_STATUS,
   isClosedStatus,
   type CreativeDemandListItem,
@@ -38,7 +39,8 @@ const STORIES_STATUS = "Formato Stories";
 const MISSING_MATERIAL_STATUS = "Falta material do cliente";
 
 /**
- * Colunas do kanban, na ordem do fluxo (Ajuste logo depois de Fazendo, e
+ * Colunas do kanban, na ordem do fluxo ("Revisar Artes da IA" — interno do
+ * Storm — e Ajuste logo depois de Fazendo, e
  * Formato Stories ao lado de Ajuste). Fora daqui não aparece: "Concluído" sai
  * sozinho do quadro, "Aprovação de Copy" não tem coluna e os demais status
  * nulos/"custom" do WAR (ex.: Cancelada, Revisão) não entram no kanban.
@@ -48,16 +50,17 @@ const KANBAN_STATUSES = [
   "Falta material do cliente",
   "Em Fila",
   "Fazendo",
+  DEMAND_AI_REVIEW_STATUS,
   "Ajuste",
   STORIES_STATUS,
   "Aprovação do Gestor",
   "Aprovação do Cliente",
   "Aprovado",
   "Atrasado",
-] as const satisfies readonly (DemandStatus | typeof STORIES_STATUS)[];
+] as const satisfies readonly (DemandStatus | typeof STORIES_STATUS | typeof DEMAND_AI_REVIEW_STATUS)[];
 type KanbanColumnId = (typeof KANBAN_STATUSES)[number];
 
-const KNOWN_STATUSES = new Set<string>([...DEMAND_STATUSES, STORIES_STATUS]);
+const KNOWN_STATUSES = new Set<string>([...DEMAND_STATUSES, STORIES_STATUS, DEMAND_AI_REVIEW_STATUS]);
 
 // ─── Column config ───────────────────────────────────────────────────────────
 
