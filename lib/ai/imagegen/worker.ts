@@ -45,8 +45,9 @@ import { reviewArt, type ArtReview } from "@/lib/ai/art-director/review-art";
 import { ART_ASPECT_RATIO } from "@/lib/ai/art-director/constants";
 import type { DirectionMeta, ReferenceRole } from "@/lib/ai/art-director/types";
 import { IMAGE_GEN_DEFAULTS } from "./defaults";
-import { buildSpaceRequest, spacePromptFor, SPACE_MAX_COUNT } from "./space-request";
+import { buildSpaceRequest, spacePromptFor, SPACE_MAX_COUNT, type SpaceJobParams } from "./space-request";
 import type { LogoPlacement } from "./logo-composite";
+import { fingerprint } from "@/lib/ai/storm/similarity";
 import type { CreativeProfile, ArtSpec, BriefingCopy, DemandReference } from "./prompt-compiler";
 import { CATEGORY_META, isReferenceCategory } from "@/lib/image-library/categories";
 
@@ -80,28 +81,9 @@ type JobRow = {
   direction?: DirectionMeta | null;
   /** Job do Space/flow — suas versões expiram (TTL de 15 dias). */
   ephemeral?: boolean;
-  params: {
-    headline?: string | null;
-    subheadline?: string | null;
-    cta?: string | null;
-    informacoesExtras?: string | null;
-    aspect_ratio?: string;
-    image_size?: string;
+  params: SpaceJobParams & {
     model?: string;
-    quality?: "low" | "medium" | "high";
-    count?: number;
-    fanout_reference_urls?: string[] | null;
-    skip_logo?: boolean;
-    logo_position?: string | null;
-    logo_size?: string | null;
-    logo_directive?: string | null;
-    cta_position?: string | null;
-    prompt_text?: string | null;
-    briefing_titulo?: string | null;
-    briefing_tipo?: string | null;
     extra_reference_urls?: string[] | null;
-    flow_logo_url?: string | null;
-    flow_references?: { url: string; role: string | null }[] | null;
   };
 };
 
@@ -490,8 +472,7 @@ async function runJob(
       buildLogoDirective(job.params.logo_position ?? undefined, job.params.logo_size ?? undefined)
     : null;
 
-  // Space: prompt, referências e lote vêm da MESMA montagem que o preview do
-  // node exibe (`/flow/preview-node`) — o que aparece no node é o que vai.
+  // O preview manual usa o mesmo compilador. Só a fila automática inclui storm.
   const space =
     job.ephemeral === true && !approvedPrompt
       ? buildSpaceRequest(job.params, {
@@ -722,6 +703,8 @@ async function runJob(
   }
   const finalBest: Candidate = lastBest;
   const promptFinal = finalBest.prompt;
+  const storm = job.params.storm;
+  const outputHash = storm ? await fingerprint(finalBest.final).catch(() => null) : null;
 
   if (job.direction && finalBest.review) {
     const direction: DirectionMeta = {
@@ -743,6 +726,7 @@ async function runJob(
     .update({
       status: "succeeded",
       prompt_final: promptFinal,
+      ...(storm && { params: { ...job.params, storm: { ...storm, outputHash } } }),
       error: errors.length > 0
         ? `${errors.length} de ${batch.length} gerações falharam: ${errors[0]}`
         : null,

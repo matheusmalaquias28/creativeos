@@ -6,6 +6,7 @@ import { getClientFlowGraph, syncAndPersistDemandReferences } from "@/services/f
 import { extractNodeJob } from "@/lib/flow/node-job";
 import { withGeneratedListItems } from "@/lib/flow/materialize-generated-lists";
 import type { FlowGraph } from "@/lib/flow/types";
+import { planStorm, savedDirection } from "@/lib/ai/storm/plan";
 
 export type QueueSpaceRunResult =
   | { ok: true; jobsCreated: number }
@@ -16,7 +17,7 @@ export type QueueSpaceRunResult =
  * o mesmo caminho do botão "Executar" (stories só pelo node). O worker não é
  * disparado aqui: quem chama roda `runWorker(demandId)`.
  */
-export async function queueSpaceRun(demandId: string): Promise<QueueSpaceRunResult> {
+export async function queueSpaceRun(demandId: string, automatic = false): Promise<QueueSpaceRunResult> {
   const supabase = createAdminClient();
 
   const { data: demand, error: demandError } = await supabase
@@ -65,6 +66,8 @@ export async function queueSpaceRun(demandId: string): Promise<QueueSpaceRunResu
     if (!existingByIndex.has(row.art_index)) existingByIndex.set(row.art_index, row.id);
   }
 
+  if (automatic) await planStorm(jobParams, demand.client_id, demandId);
+
   const toInsert = jobParams.filter((p) => !existingByIndex.has(p.art_index));
   const toUpdate = jobParams.filter((p) => existingByIndex.has(p.art_index));
 
@@ -108,7 +111,8 @@ export async function queueSpaceRun(demandId: string): Promise<QueueSpaceRunResu
  */
 export async function queueSpaceArt(
   demandId: string,
-  artIndex: number
+  artIndex: number,
+  newConcept = false
 ): Promise<{ ok: true; jobId: string } | { ok: false; status: number; error: string }> {
   const result = await extractNodeJob(demandId, artIndex);
   if (!result.ok) return result;
@@ -117,12 +121,18 @@ export async function queueSpaceArt(
 
   const { data: existingJob } = await supabase
     .from("art_generation_job")
-    .select("id")
+    .select("id, params")
     .eq("demand_id", demandId)
     .eq("art_index", artIndex)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  const previous = savedDirection(existingJob?.params);
+  if (previous && process.env.STORM_ENABLED !== "false") {
+    if (newConcept) await planStorm([job], demand.client_id, demandId, previous);
+    else job.storm = { ...previous, outputHash: null };
+  }
 
   if (existingJob) {
     const { error } = await supabase

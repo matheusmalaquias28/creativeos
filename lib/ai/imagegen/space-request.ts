@@ -1,10 +1,9 @@
 /**
  * Montagem da requisição de geração do "Space" (canvas node-based).
  *
- * Fonte ÚNICA do que vai para o provedor num job efêmero: o worker gera com
- * isto e o preview do node (`/flow/preview-node`) mostra exatamente isto. Só
- * entra o que está no grafo — prompt do node (onde a identidade da marca e a
- * frase da logo já estão como linhas visíveis), logo/refs/listas conectadas.
+ * O worker e o preview manual usam o mesmo compilador do grafo.
+ * Na fila automática, o job também carrega a
+ * direção do Storm e quais inspirações foram convertidas em texto.
  *
  * O prompt do node é o MASTER: vai primeiro e literal, inteiro. As imagens
  * anexadas vêm depois, numeradas na ordem em que vão (Imagem 1, 2…), cada uma
@@ -17,7 +16,10 @@ import { buildCtaDirective } from "@/lib/flow/cta-directive";
 import { buildLogoDirective } from "@/lib/flow/logo-directive";
 import { compileSpacePrompt, type CreativeProfile } from "./prompt-compiler";
 
+import { directionText, inspirationRole, isInspiration, prepareBrief, type Direction } from "@/lib/ai/storm/direction";
+
 export type SpaceJobParams = {
+  storm?: Direction;
   headline?: string | null;
   subheadline?: string | null;
   cta?: string | null;
@@ -59,6 +61,7 @@ export type SpaceRequest = {
   batch: (SpaceReference | null)[];
   /** Corpo do prompt (direção, copy, técnico) — sem o bloco de referências. */
   body: string;
+  directed: boolean;
   logoUrl: string | null;
   aspectRatio: string;
   imageSize: string;
@@ -111,6 +114,7 @@ export function buildSpaceRequest(
       buildLogoDirective(params.logo_position ?? undefined, params.logo_size ?? undefined)
     : null;
 
+  const storm = params.storm;
   const ranked: { ref: SpaceReference; rank: number; order: number }[] = [];
   const seen = new Set<string>();
   if (logoUrl && logoDirective) {
@@ -123,12 +127,13 @@ export function buildSpaceRequest(
   }
   (params.flow_references ?? []).forEach((ref, i) => {
     if (!ref.url?.trim() || seen.has(ref.url)) return;
+    if (storm?.interpreted.includes(ref.url) && isInspiration(ref)) return;
     seen.add(ref.url);
-    const category = ref.category ?? "";
+    const category = storm && isInspiration(ref) && ref.category === "subject" ? "" : ref.category ?? "";
     ranked.push({
       ref: {
         url: ref.url,
-        intent: ref.role?.trim() || "use esta imagem como referência visual",
+        intent: (storm ? inspirationRole(ref) : ref.role)?.trim() || "use esta imagem como referência visual",
         kind: "ref",
         label: CATEGORY_LABEL[category] ?? "Referência",
       },
@@ -152,7 +157,8 @@ export function buildSpaceRequest(
   const aspectRatio = params.aspect_ratio ?? defaults.aspectRatio;
   const imageSize = params.image_size ?? defaults.imageSize;
 
-  const masterText = params.prompt_text?.trim();
+  let masterText = params.prompt_text?.trim();
+  if (storm && masterText) masterText = prepareBrief(masterText);
   const body = masterText
     ? masterBody(masterText, Boolean(params.cta?.trim()), params.cta_position, aspectRatio, imageSize)
     : compileSpacePrompt(
@@ -173,7 +179,8 @@ export function buildSpaceRequest(
   return {
     references,
     batch,
-    body,
+    directed: !!storm,
+    body: storm ? [body, directionText(storm)].join("\n\n") : body,
     logoUrl,
     aspectRatio,
     imageSize,
@@ -222,6 +229,9 @@ export function spacePromptFor(request: SpaceRequest, item: SpaceReference | nul
     "IMAGENS ANEXADAS — use cada uma no papel indicado, sempre a serviço do prompt acima (se algo conflitar, o prompt acima vence):",
     ...refs.map((r, i) => `- Imagem ${i + 1} (${r.label}): ${r.intent}`),
   ];
-  if (refs.some((r) => IDENTITY_LABELS.has(r.label))) block.push(IDENTITY_REMINDER);
+  if (refs.some((r) => IDENTITY_LABELS.has(r.label))) {
+    block.push(request.directed ?
+      "Marca orienta a identidade. Estilo orienta a hierarquia e o tratamento. Crie uma composição original." : IDENTITY_REMINDER);
+  }
   return `${request.body}\n\n${block.join("\n")}`;
 }

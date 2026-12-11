@@ -6,6 +6,7 @@ import { agentEndpointUrl, MAX_AGENT_REDOS_PER_ART } from "@/lib/demands/creativ
 import { loadReviewArts } from "@/lib/demands/auto-generation";
 import { applyReviewAdjustment } from "@/lib/flow/review-adjustment";
 import { queueSpaceArt } from "@/lib/flow/queue-space-run";
+import { wantsNewConcept } from "@/lib/ai/storm/direction";
 import { getClientFlowGraph, upsertClientFlowGraph } from "@/services/flow";
 import type { FlowGraph } from "@/lib/flow/types";
 
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
     .eq("id", demand.id)
     .eq("art_auto_generation_delivery_id", deliveryId);
 
-  const queued = await queueSpaceArt(demand.id, artIndex);
+  const queued = await queueSpaceArt(demand.id, artIndex, wantsNewConcept(adjustment, body.strategy));
   if (!queued.ok) {
     return NextResponse.json({ proceed: false, error: queued.error }, { status: queued.status });
   }

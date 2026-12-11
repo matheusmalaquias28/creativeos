@@ -2,6 +2,8 @@ import { randomUUID } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runWorker } from "@/lib/ai/imagegen/worker";
 import { queueSpaceRun } from "@/lib/flow/queue-space-run";
+import { savedDirection } from "@/lib/ai/storm/plan";
+import { closeMatch } from "@/lib/ai/storm/similarity";
 import { getOrCreateClientFlowGraph } from "@/services/flow";
 import { parseArtes, parseBriefing } from "@/services/demands";
 import {
@@ -50,7 +52,7 @@ export async function startAutoGeneration(
   // Cria/funde o Space da demanda se ninguém abriu ainda — mesmo caminho da página.
   await getOrCreateClientFlowGraph(demand, numArtes);
 
-  const queued = await queueSpaceRun(demandId);
+  const queued = await queueSpaceRun(demandId, true);
   if (!queued.ok) {
     await supabase
       .from("creative_demands")
@@ -174,7 +176,20 @@ export async function loadReviewArts(
     if (!version) continue;
     const p = (job.params ?? {}) as Record<string, unknown>;
     const str = (k: string) => (typeof p[k] === "string" && (p[k] as string).trim() ? (p[k] as string) : null);
+    const direction = savedDirection(p);
+    const comparisons = direction?.comparisons ?? [];
+    const hash = direction?.outputHash;
+    const similar = hash ? comparisons.filter(c => c.hash && closeMatch(hash, c.hash)) : [];
     arts.push({
+      ...(direction && {
+        creativeDirection: {
+          concept: direction.concept,
+          execution: direction.execution,
+          principles: direction.principles,
+          compareWith: comparisons.filter(c => c.source === "inspiration" || similar.includes(c)).map(c => c.url),
+          similarityWarning: similar.length > 0,
+        },
+      }),
       artIndex: job.art_index,
       imageUrl: version.result_url,
       versionNumber: version.version_number,

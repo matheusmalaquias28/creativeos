@@ -20,6 +20,13 @@ export type ReviewArt = {
   versionNumber: number;
   /** Texto do prompt do node (o que foi pedido ao modelo, inclusive a copy). */
   promptText: string | null;
+  creativeDirection?: {
+    concept: string;
+    execution: string;
+    principles: string;
+    compareWith: string[];
+    similarityWarning: boolean;
+  };
   headline: string | null;
   subheadline: string | null;
   cta: string | null;
@@ -188,6 +195,16 @@ export async function notifyCreativeDemandReview(
     {
       ...baseDemandData(demand, deliveryId),
       action: "review",
+      ...(arts.some(a => a.creativeDirection) && {
+        reviewInstructions: [
+          "Compare com as referências e artes anteriores em compareWith e com as demais peças do lote.",
+          "similarityWarning indica proximidade visual. Confirme se é cópia ou unidade legítima de campanha.",
+          "Julgue legibilidade no celular, copy literal, contraste, logo, anatomia, naturalidade e adequação à mensagem.",
+          "Se houver cópia, clichê jurídico, repetição ou cena artificial, envie strategy=concept e descreva o problema em adjustment.",
+          "Em correção localizada use strategy=technical e inclua no adjustment todas as correções ainda necessárias.",
+          "Não peça refação por mera preferência. Respeite redosLeft. Não solicite material ou edição de prompt ao operador.",
+        ].join(" "),
+      }),
       spaceUrl: appUrl(`/demands/${demand.id}/flow`),
       arts,
       maxRedosPerArt: MAX_AGENT_REDOS_PER_ART,

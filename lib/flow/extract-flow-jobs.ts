@@ -50,6 +50,7 @@ export type FlowReferenceEntry = {
 };
 
 export type FlowJobParams = {
+  storm?: import("@/lib/ai/storm/direction").Direction;
   art_index: number;
   headline?: string | null;
   subheadline?: string | null;
@@ -496,6 +497,7 @@ function extractArteJob(
  */
 export function flowJobParamsToRow(p: FlowJobParams): Json {
   return {
+    ...(p.storm && { storm: p.storm }),
     headline: p.headline,
     subheadline: p.subheadline,
     cta: p.cta,
