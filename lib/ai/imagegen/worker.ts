@@ -48,6 +48,7 @@ import { IMAGE_GEN_DEFAULTS } from "./defaults";
 import { buildSpaceRequest, spacePromptFor, SPACE_MAX_COUNT, type SpaceJobParams } from "./space-request";
 import type { LogoPlacement } from "./logo-composite";
 import { fingerprint } from "@/lib/ai/storm/similarity";
+import { composition } from "@/lib/ai/storm/compose";
 import type { CreativeProfile, ArtSpec, BriefingCopy, DemandReference } from "./prompt-compiler";
 import { CATEGORY_META, isReferenceCategory } from "@/lib/image-library/categories";
 
@@ -481,6 +482,11 @@ async function runJob(
         })
       : null;
 
+  const sheet = space && job.params.storm?.layout
+    ? await composition(job.params,space).catch(() => {
+        console.warn("[storm] composição indisponível, usando geração integral");
+        return null;
+      }) : null;
   const styleRefs = directedRefs.filter((r) => r.role !== "logo");
   const references = approvedPrompt
     ? styleRefs.map((r) => ({ url: r.storage_url, intent: r.intent ?? r.role }))
@@ -556,11 +562,13 @@ async function runJob(
     while (attempts < MAX_ATTEMPTS) {
       attempts += 1;
       const prompt = buildPrompt(fixNotes, extraRef);
+      // Em nova tentativa de revisão, o gerador integral recebe as correções.
+      const layout = !extraRef && attempts === 1 ? sheet : null;
 
-      const raw = await withRateLimitRetry(() =>
+      const generate = (compose: typeof layout) => withRateLimitRetry(() =>
         generateArtImage({
-          prompt,
-          references: candidateRefs,
+          prompt: compose?.prompt ?? prompt,
+          references: compose?.refs ?? candidateRefs,
           imageSize: artSpec.image_size ?? "2K",
           aspectRatio: artSpec.aspect_ratio ?? IMAGE_GEN_DEFAULTS.aspectRatio,
           // Esforço do GPT Image vindo do node (ignorado por Magnific/Gemini).
@@ -569,10 +577,19 @@ async function runJob(
           referencesInPrompt: space !== null,
         })
       );
+      const image = await generate(layout);
+      let effectivePrompt = layout ? [prompt, "FUNDO PARA MONTAGEM LOCAL", layout.prompt].join("\n\n") : prompt;
+      const rendered = layout ? await layout.render(image).catch(async () => {
+        effectivePrompt = prompt;
+        console.warn("[storm] falha de renderização, usando geração integral");
+        const full = await generate(null);
+        return {raw:full, final:full};
+      }) : null;
+      const raw = rendered?.raw ?? image;
       const logoResult = cleanLogo
         ? await compositeBrandLogo({ art: raw, logo: cleanLogo, palette: creativeProfile.palette })
         : null;
-      const final = logoResult?.buffer ?? raw;
+      const final = rendered?.final ?? logoResult?.buffer ?? raw;
 
       let review: ArtReview | null = null;
       if (REVIEW_ENABLED) {
@@ -601,7 +618,7 @@ async function runJob(
 
       if (!best || (review?.pass && !best.review?.pass) ||
           (Boolean(review?.pass) === Boolean(best.review?.pass) && (review?.score ?? 0) > (best.review?.score ?? 0))) {
-        best = { raw, final, prompt, review, attempts };
+        best = { raw, final, prompt: effectivePrompt, review, attempts };
       }
 
       if (!review || review.pass) break;

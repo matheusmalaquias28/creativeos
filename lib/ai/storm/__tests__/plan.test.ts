@@ -48,6 +48,7 @@ const proposal = {
 
 beforeEach(() => {
   vi.stubEnv("STORM_ENABLED", "true");
+  vi.stubEnv("STORM_RESEARCH", "false");
   vi.stubEnv("OPENAI_API_KEY", "mock");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://studio.supabase.co");
   db.mockImplementation((table: string) => {

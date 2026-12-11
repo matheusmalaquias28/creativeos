@@ -7,6 +7,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
+  outputFileTracingIncludes: {
+    "/api/cron/creative-demand-due-dates": ["./lib/design/fonts/{poppins,instrument-serif,bebas-neue}/*.woff2"],
+    "/api/creative-agent/redo": ["./lib/design/fonts/{poppins,instrument-serif,bebas-neue}/*.woff2"],
+  },
   experimental: {
     serverActions: {
       // Reference uploads allow up to 10MB per file (multiple files per request).

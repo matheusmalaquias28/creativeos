@@ -51,7 +51,20 @@ const phrase = z
   .min(4)
   .max(600)
   .regex(/^[^\r\n]+$/);
+const layout = z
+  .object({
+    frame: z.enum(["top", "bottom", "left", "right", "poster"]),
+    face: z.enum(["serif", "sans", "condensed"]),
+    paper: z.string().regex(/^#[a-f0-9]{6}$/i),
+    accent: z.string().regex(/^#[a-f0-9]{6}$/i),
+    scene: phrase,
+  })
+  .nullish()
+  .catch(null);
+
 export const directionSchema = z.object({
+  layout: layout.optional(),
+  sourcePage: z.string().optional(),
   concept: phrase,
   execution: phrase,
   principles: phrase,
@@ -68,6 +81,7 @@ export const directionSchema = z.object({
 export type Direction = z.infer<typeof directionSchema>;
 
 export const proposalSchema = z.object({
+  layout: layout.optional(),
   index: z.number().int(),
   ideas: z
     .array(phrase)
