@@ -13,6 +13,7 @@ import {
 import { DEMAND_INITIAL_STATUS, isDoneStatus } from "@/types/demand";
 import { isCarouselDemand } from "@/lib/carousel-studio/demand";
 import { autoRouteCarouselDemand } from "@/lib/carousel-studio/auto-trigger";
+import { ensureDemandPieces, notifyBrainPieces, pieceIndexesOf } from "@/lib/pieces/pieces";
 import { isVideoDemandPayload } from "@/lib/video-demands/parse-payload";
 import { ingestVideoDemand } from "@/lib/video-demands/ingest";
 import {
@@ -316,6 +317,31 @@ export async function POST(request: Request) {
   // Persiste as imagens de referência da demanda assim que ela chega.
   await ingestReferenceImages(supabase, data.id, parsed.referenceImages);
   await linkOrphanWarComments(supabase, { kind: "arte", id: data.id, externalId: data.external_id });
+
+  // Código de cada peça (padrão de nomes da Scale) e aviso ao Scale Brain das
+  // peças que nasceram agora. Falha aqui nunca derruba o recebimento da demanda.
+  try {
+    const pieceDemand = {
+      id: data.id,
+      external_id: data.external_id,
+      tipo: row.tipo,
+      briefing: row.briefing,
+      artes: row.artes,
+      raw_payload: body,
+      external_created_at: row.external_created_at ?? null,
+      created_at: new Date().toISOString(),
+    };
+    const { codes, born } = await ensureDemandPieces(supabase, data.id, pieceIndexesOf(pieceDemand));
+    if (born.length) {
+      await notifyBrainPieces(
+        pieceDemand,
+        born.map((index) => ({ pieceCode: codes.get(index)! })),
+        "pedido"
+      );
+    }
+  } catch (error) {
+    console.warn("[webhook/make/demands] código das peças:", error instanceof Error ? error.message : error);
+  }
 
   // Nota: o Space agora é criado sob demanda ao abrir a página (sem custo) e a
   // geração de imagens é manual (botão Executar no canvas) — o webhook não

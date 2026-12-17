@@ -581,6 +581,32 @@ export type Database = {
           },
         ];
       };
+      creative_demand_pieces: {
+        Row: {
+          demand_id: string;
+          piece_index: number;
+          codigo: string;
+          created_at: string;
+        };
+        Insert: {
+          demand_id: string;
+          piece_index: number;
+          codigo?: string;
+          created_at?: string;
+        };
+        Update: Partial<{
+          piece_index: number;
+        }>;
+        Relationships: [
+          {
+            foreignKeyName: "creative_demand_pieces_demand_id_fkey";
+            columns: ["demand_id"];
+            isOneToOne: false;
+            referencedRelation: "creative_demands";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       mvp_projects: {
         Row: {
           id: string;

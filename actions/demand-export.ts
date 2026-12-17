@@ -19,6 +19,9 @@ import {
   uploadOrReplaceFile,
 } from "@/lib/google/drive";
 import { parseArtes } from "@/services/demands";
+import sharp from "sharp";
+import { clientCodeFromPayload, formatFromSize, pieceFilename, pieceSlot } from "@/lib/pieces/naming";
+import { demandIsCarousel, ensureDemandPieces, notifyBrainPieces } from "@/lib/pieces/pieces";
 import type { DemandExportFile, DemandExportReport } from "@/types/demand-export";
 import type { DemandArte } from "@/types/demand";
 
@@ -284,7 +287,7 @@ export async function deliverDemandExportAction(
   const { data: demand, error: demandError } = await admin
     .from("creative_demands")
     .select(
-      "id, tipo, briefing, artes, drive_folder_id, drive_folder_url, client_name_external, clients(name, slug)"
+      "id, external_id, tipo, briefing, artes, raw_payload, external_created_at, created_at, drive_folder_id, drive_folder_url, client_name_external, clients(name, slug)"
     )
     .eq("id", demandId)
     .maybeSingle();
@@ -396,6 +399,24 @@ export async function deliverDemandExportAction(
   const pending = files.filter((file) => !file.drive_file_id);
   let sent = alreadyDelivered.length;
 
+  // Padrão de nomes da Scale: no Drive cada arquivo vai como
+  // C0412_S00873_4x5.png (carrossel: ..._c02.png). Sem os códigos, nome antigo.
+  const isCarousel = demandIsCarousel(demand);
+  const clientCode = clientCodeFromPayload(demand.raw_payload);
+  let pieceCodes = new Map<number, string>();
+  try {
+    pieceCodes = (
+      await ensureDemandPieces(
+        admin,
+        demandId,
+        pending.map((file) => pieceSlot(isCarousel, file.art_index).pieceIndex)
+      )
+    ).codes;
+  } catch (error) {
+    console.warn("[demand-export] código das peças:", error instanceof Error ? error.message : error);
+  }
+  const deliveredPieces = new Map<string, { formats: Set<string>; cards: number }>();
+
   await Promise.all(
     pending.map((file) =>
       limit(async () => {
@@ -406,9 +427,16 @@ export async function deliverDemandExportAction(
           }
           const bytes = Buffer.from(await data.arrayBuffer());
           const parentId = file.format === "story" ? storiesFolderId : folderId;
+          const { pieceIndex, card } = pieceSlot(isCarousel, file.art_index);
+          const pieceCode = pieceCodes.get(pieceIndex) ?? null;
+          const size = await sharp(bytes)
+            .metadata()
+            .catch(() => ({ width: undefined, height: undefined }));
+          const format = formatFromSize(size.width, size.height, file.format);
+          const driveName = pieceFilename({ clientCode, pieceCode, format, card, fallback: file.filename });
           const driveFileId = await uploadOrReplaceFile({
             folderId: parentId,
-            name: file.filename,
+            name: driveName,
             bytes,
             mimeType: file.mime_type || "image/png",
           });
@@ -423,6 +451,12 @@ export async function deliverDemandExportAction(
           // Storage do Supabase também (era isso que estourava o limite).
           await admin.storage.from(BUCKET).remove([file.storage_path]);
           sent += 1;
+          if (pieceCode) {
+            const piece = deliveredPieces.get(pieceCode) ?? { formats: new Set<string>(), cards: 0 };
+            piece.formats.add(format);
+            if (card) piece.cards = Math.max(piece.cards, card);
+            deliveredPieces.set(pieceCode, piece);
+          }
         } catch (error) {
           failed.push({
             filename: file.filename,
@@ -444,6 +478,18 @@ export async function deliverDemandExportAction(
       .neq("format", opts.format)
       .is("drive_file_id", null);
     othersPending = (count ?? 0) > 0;
+  }
+
+  if (deliveredPieces.size) {
+    await notifyBrainPieces(
+      demand,
+      [...deliveredPieces].map(([pieceCode, piece]) => ({
+        pieceCode,
+        formats: [...piece.formats],
+        cards: piece.cards || undefined,
+      })),
+      "entregue"
+    );
   }
 
   const status = failed.length > 0 ? "error" : othersPending ? "pending" : "done";
